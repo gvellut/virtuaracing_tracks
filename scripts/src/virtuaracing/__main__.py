@@ -99,24 +99,17 @@ def extract_models(rom: Path, output_dir: Path) -> None:
     help="Directory for the music and effects folders.",
 )
 @click.option(
-    "--core",
-    required=True,
-    envvar="PICODRIVE_CORE",
-    type=click.Path(exists=True, dir_okay=False, readable=True, path_type=Path),
-    help="Path to the PicoDrive Libretro shared library.",
-)
-@click.option(
     "--loop-seconds",
     type=click.IntRange(1, 300),
     default=60,
     show_default=True,
-    help="Recording duration for looping music.",
+    help="WAV duration for looping music.",
 )
-def extract_audio(rom: Path, output_dir: Path, core: Path, loop_seconds: int) -> None:
-    """Export music and sound effects as PCM WAV files."""
+def extract_audio(rom: Path, output_dir: Path, loop_seconds: int) -> None:
+    """Decode music and sound effects from the ROM into PCM WAV files."""
     try:
         data = load_rom(rom)
-        music, effects = export_audio(data, core, output_dir, loop_seconds)
+        music, effects = export_audio(data, output_dir, loop_seconds)
         click.echo(
             f"Exported {music} music cues and {effects} effects to {output_dir}."
         )

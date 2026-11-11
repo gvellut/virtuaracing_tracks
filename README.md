@@ -33,8 +33,34 @@ Add `--embed-collision` to the extract command to include the collision grids an
 
 The uv project also provides `virtuaracing extract-audio` and `virtuaracing extract-models`. Both take `--rom` and `--output-dir`. The **Extract Virtua Racing audio** and **Extract Virtua Racing models** VS Code configurations use `assets/extracted/` for local output.
 
-- **Audio.** Supply a compiled PicoDrive Libretro core with `--core` or set `PICODRIVE_CORE`. The exporter runs the ROM's Z80 driver in PicoDrive to render 30 unique music cues and the sequenced effects, then decodes the ROM's 4-bit delta PCM samples into mono WAVs at a nominal PAL rate of 7 kHz. Looping cues default to 60 seconds, adjustable with `--loop-seconds`. The engine WAVs capture three-second examples at idle and high pitch. The music table starts at `0x0E8AAE` and the streamed sample table starts at `0x0E8992`. For the core source and its Libretro build files, see [PicoDrive](https://github.com/libretro/picodrive).
+- **Audio.** The exporter writes 30 unique music cues to `music/` and 51 sound effects to `effects/` under the output directory. Recognized cues use names such as `time_extend.wav` and `menu_move.wav`. Unidentified cues and samples use numbered names. See [Audio extraction and rendering](#audio-extraction-and-rendering).
 - **Models.** The exporter reads 145 counted polygon records between `0x108000` and `0x130242` and adds an assembled `player_car.glb` using the game's wheel offsets. It exports individual car parts and pit crew poses. GLBs record the source offsets in `asset.extras.romOffsets` and use the Beginner palette as the default for standalone models.
+
+## Audio extraction and rendering
+
+`extract-audio` reads the European ROM as data. A Python sequencer interprets the music and effect streams, and a standalone YM2612 synthesizer renders the resulting register writes. The `ymfm-py` package bundles the compiled YM2612 synthesizer from the C++ `ymfm` library. `uv sync` installs `ymfm-py` as a project dependency, so no separate synthesizer installation is needed. The extractor runs without a PicoDrive or Libretro core. [ymfm-py](https://pypi.org/project/ymfm-py/#bundled-dependencies)
+
+### Music and synthesized effects
+
+| Data | ROM offset |
+| --- | --- |
+| Music pointer table | `0x0E8AAE` |
+| Synthesized effect pointer table | `0x0C0E48` |
+| Streamed sample pointer table | `0x0E8992` |
+| Streamed sample descriptors | `0x0C0B6F` |
+| Local sample descriptors | `0x0C0B3F` |
+
+The music table has 31 entries. Cues `0x00` and `0x02` share a pointer and export once. The extractor maps each song to `0x1872` in a byte buffer laid out like the driver's Z80 RAM, so the song's internal pointers resolve. Each song specifies five FM melody channels and a rhythm channel that can trigger FM percussion or digitized drums. The sequencer advances at 50 Hz for PAL and decodes note durations, instrument patches, pitch changes, panning, repeats, and fades into YM2612 register writes and drum sample triggers.
+
+Seven effect commands use the same sequencer with their own channel and instrument data. Command `0xA3` fades the current music. The exporter also renders the engine transition (`0xE4`) and four sustained engine examples from YM2612 patches stored in the ROM. The game changes the engine pitch while driving, so the examples use fixed idle and high pitches for three seconds each in single- and dual-channel modes.
+
+### Digitized samples
+
+Each packed byte contains two 4-bit deltas. The decoder reads the high nibble first and uses each nibble to look up a step in the driver's table at `0x0C0100`. It adds each step to the running 8-bit value, starting from the initial value in the sample descriptor and wrapping at 256. The exporter writes 29 streamed samples, six local samples, and four changed samples from the alternate local bank used by the time-extend cue. These 39 effects are unsigned 8-bit mono WAVs at a nominal 7 kHz.
+
+### WAV rendering
+
+The renderer applies the sequencer's writes to the YM2612 and feeds decoded drum samples to the chip's DAC at 7 kHz. It writes the resulting mix as signed 16-bit stereo WAVs at 52,781 Hz, the chip's sample rate at the PAL clock. It trims near-silence from finite cues and effects. The five looping music cues default to 60 seconds, adjustable with `--loop-seconds`. Frame-based scheduling and the steady drum sample rate can make the synthesized WAVs sound different from console captures.
 
 ## ROM layout
 

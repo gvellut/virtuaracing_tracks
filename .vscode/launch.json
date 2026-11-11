@@ -34,9 +34,7 @@
         "--rom",
         "${workspaceFolder}/assets/ROMS/Virtua Racing (Europe).md",
         "--output-dir",
-        "${workspaceFolder}/assets/extracted/audio",
-        "--core",
-        "${input:picodriveCore}"
+        "${workspaceFolder}/assets/extracted/audio"
       ]
     },
     {
@@ -65,13 +63,6 @@
       "runtimeArgs": ["run", "dev"],
       "cwd": "${workspaceFolder}/website",
       "console": "integratedTerminal"
-    }
-  ],
-  "inputs": [
-    {
-      "id": "picodriveCore",
-      "type": "promptString",
-      "description": "Absolute path to the PicoDrive Libretro core (.dylib, .so, or .dll)"
     }
   ]
 }
