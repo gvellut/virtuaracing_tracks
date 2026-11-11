@@ -6,10 +6,6 @@
       "type": "debugpy",
       "request": "launch",
       "module": "virtuaracing",
-      "python": "${workspaceFolder}/scripts/.venv/bin/python",
-      "windows": {
-        "python": "${workspaceFolder}/scripts/.venv/Scripts/python.exe"
-      },
       "cwd": "${workspaceFolder}",
       "args": [
         "extract",
@@ -20,14 +16,10 @@
       ]
     },
     {
-      "name": "Extract Virtua Racing audio",
+      "name": "Extract Virtua Racing music and sound effects",
       "type": "debugpy",
       "request": "launch",
       "module": "virtuaracing",
-      "python": "${workspaceFolder}/scripts/.venv/bin/python",
-      "windows": {
-        "python": "${workspaceFolder}/scripts/.venv/Scripts/python.exe"
-      },
       "cwd": "${workspaceFolder}",
       "args": [
         "extract-audio",
@@ -42,10 +34,6 @@
       "type": "debugpy",
       "request": "launch",
       "module": "virtuaracing",
-      "python": "${workspaceFolder}/scripts/.venv/bin/python",
-      "windows": {
-        "python": "${workspaceFolder}/scripts/.venv/Scripts/python.exe"
-      },
       "cwd": "${workspaceFolder}",
       "args": [
         "extract-models",

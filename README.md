@@ -31,7 +31,7 @@ Add `--embed-collision` to the extract command to include the collision grids an
 
 ## Export audio and standalone models
 
-The uv project also provides `virtuaracing extract-audio` and `virtuaracing extract-models`. Both take `--rom` and `--output-dir`. The **Extract Virtua Racing audio** and **Extract Virtua Racing models** VS Code configurations use `assets/extracted/` for local output.
+The uv project also provides `virtuaracing extract-audio` and `virtuaracing extract-models`. Both take `--rom` and `--output-dir`.
 
 - **Audio.** The exporter writes 30 unique music cues to `music/` and 51 sound effects to `effects/` under the output directory. Recognized cues use names such as `time_extend.wav` and `menu_move.wav`. Unidentified cues and samples use numbered names. See [Audio extraction and rendering](#audio-extraction-and-rendering).
 - **Models.** The exporter reads 145 counted polygon records between `0x108000` and `0x130242` and adds an assembled `player_car.glb` using the game's wheel offsets. It exports individual car parts and pit crew poses. GLBs record the source offsets in `asset.extras.romOffsets` and use the Beginner palette as the default for standalone models.
