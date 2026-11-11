@@ -26,6 +26,7 @@ class Track:
     pointer_table: int
     geometry_end: int
     palette: int
+    collision_pointers: int
     camera_position: Position
     camera_sin_cos: tuple[int, int]
 
@@ -39,11 +40,31 @@ class Track:
 # countdown, at 0x30FE80 and in the 0x30EC0E view matrix respectively.
 TRACKS = [
     Track(
-        "beginner", 0x138000, 0x14BDD0, 0x1D3020, (-7392, 381, -7330), (0x0964, 0x3F4E)
+        "beginner",
+        0x138000,
+        0x14BDD0,
+        0x1D3020,
+        0x03523C,
+        (-7392, 381, -7330),
+        (0x0964, 0x3F4E),
     ),
-    Track("medium", 0x14C000, 0x16254E, 0x1D30A0, (-6572, 1018, -34), (0x0919, 0x3F59)),
     Track(
-        "expert", 0x164000, 0x17EA5C, 0x1D3120, (-10224, 180, -6226), (0x0964, 0x3F4E)
+        "medium",
+        0x14C000,
+        0x16254E,
+        0x1D30A0,
+        0x035284,
+        (-6572, 1018, -34),
+        (0x0919, 0x3F59),
+    ),
+    Track(
+        "expert",
+        0x164000,
+        0x17EA5C,
+        0x1D3120,
+        0x0352CC,
+        (-10224, 180, -6226),
+        (0x0964, 0x3F4E),
     ),
 ]
 

@@ -10,6 +10,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { loadCollisionOverlay, type CollisionOverlay } from "./collision";
 import "./style.css";
 
 const trackSelect = document.querySelector<HTMLFieldSetElement>("#track-select")!;
@@ -19,6 +20,7 @@ const canvas = document.querySelector<HTMLCanvasElement>("#track-canvas")!;
 const status = document.querySelector<HTMLDivElement>("#status")!;
 const startButton = document.querySelector<HTMLButtonElement>("#start-view")!;
 const overheadButton = document.querySelector<HTMLButtonElement>("#overhead-view")!;
+const collisionToggle = document.querySelector<HTMLInputElement>("#blocked-areas")!;
 
 function disposeTrack(track: Group) {
   track.traverse((object) => {
@@ -51,6 +53,8 @@ function initializeViewer() {
   const bounds = new Box3();
   let track: Group | undefined;
   let startCamera: PerspectiveCamera | undefined;
+  let collision: CollisionOverlay | undefined;
+  let showBlockedAreas = false;
   let request: AbortController | undefined;
   let overhead = false;
 
@@ -110,7 +114,11 @@ function initializeViewer() {
     status.textContent = "Loading circuit…";
     startButton.disabled = true;
     overheadButton.disabled = true;
+    collisionToggle.disabled = true;
+    collisionToggle.checked = false;
     controls.enabled = false;
+    collision?.dispose();
+    collision = undefined;
     if (track) {
       scene.remove(track);
       disposeTrack(track);
@@ -134,7 +142,23 @@ function initializeViewer() {
         disposeTrack(gltf.scene);
         throw new Error("Missing race start camera");
       }
+      const overlay = await loadCollisionOverlay(gltf, renderer.capabilities.maxTextureSize)
+        .catch((error: unknown) => {
+          if (!current.signal.aborted) console.warn("Could not load the collision overlay", error);
+          return undefined;
+        });
+      if (current.signal.aborted) {
+        overlay?.dispose();
+        disposeTrack(gltf.scene);
+        return;
+      }
       startCamera = raceCamera;
+      collision = overlay;
+      if (collision) {
+        collisionToggle.checked = showBlockedAreas;
+        collisionToggle.disabled = false;
+        collision.setVisible(showBlockedAreas);
+      }
       track = gltf.scene;
       scene.add(track);
       bounds.setFromObject(track, true);
@@ -157,6 +181,11 @@ function initializeViewer() {
   }, { capture: true });
   startButton.addEventListener("click", resetStart);
   overheadButton.addEventListener("click", resetOverhead);
+  collisionToggle.addEventListener("change", () => {
+    showBlockedAreas = collisionToggle.checked;
+    collision?.setVisible(showBlockedAreas);
+    render();
+  });
   trackSelect.addEventListener("change", (event) => {
     if (event.target instanceof HTMLInputElement) void loadTrack(event.target);
   });

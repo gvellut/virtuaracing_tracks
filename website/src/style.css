@@ -167,10 +167,12 @@ input[type="radio"] {
 
 .view-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-button {
+button,
+.collision-toggle {
   padding: 0.5rem 0.7rem;
   color: inherit;
   background: #253143;
@@ -181,12 +183,25 @@ button {
   cursor: pointer;
 }
 
+.collision-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.collision-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 button:hover:enabled,
+.collision-toggle:hover:not(:has(:disabled)),
 fieldset label:hover {
   background: #354359;
 }
 
-button:disabled {
+button:disabled,
+.collision-toggle:has(:disabled) {
   opacity: 0.5;
   cursor: default;
 }

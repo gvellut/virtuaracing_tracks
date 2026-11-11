@@ -2,6 +2,17 @@ import json
 from math import cos, radians, sin
 from struct import Struct, pack
 
+from .collision import (
+    BLOCKED_SURFACE,
+    COLLISION_EXTENSION,
+    GRID_ORIGIN,
+    HEIGHT_CELLS_PER_TILE,
+    HEIGHT_UNITS_PER_GLTF_UNIT,
+    SURFACE_CELLS_PER_TILE,
+    TILE_COLUMNS,
+    TILE_SIZE,
+    TrackCollision,
+)
 from .rom import ROM_UNITS_PER_GLTF_UNIT, Face, Position, Track, to_gltf_axes
 
 VERTEX_RECORD = Struct("<hhh2xBBBB")
@@ -41,7 +52,21 @@ def triangulate(vertices: list[Position]) -> list[tuple[int, int, int]]:
     ]
 
 
-def make_glb(track: Track, faces: list[Face]) -> bytes:
+def append_buffer_view(
+    binary: bytearray, buffer_views: list[dict[str, int]], data: bytes
+) -> int:
+    index = len(buffer_views)
+    buffer_views.append(
+        {"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)}
+    )
+    binary.extend(data)
+    binary.extend(b"\0" * (-len(binary) % 4))
+    return index
+
+
+def make_glb(
+    track: Track, faces: list[Face], collision: TrackCollision | None = None
+) -> bytes:
     vertices = {}
     indices = {False: [], True: []}
     binary = bytearray()
@@ -89,19 +114,11 @@ def make_glb(track: Track, faces: list[Face]) -> bytes:
         if not group:
             continue
         packed_indices = pack(f"<{len(group)}H", *group)
-        buffer_views.append(
-            {
-                "buffer": 0,
-                "byteOffset": len(binary),
-                "byteLength": len(packed_indices),
-                "target": ELEMENT_ARRAY_BUFFER,
-            }
-        )
-        binary.extend(packed_indices)
-        binary.extend(b"\0" * (-len(binary) % 4))
+        index_view = append_buffer_view(binary, buffer_views, packed_indices)
+        buffer_views[index_view]["target"] = ELEMENT_ARRAY_BUFFER
         accessors.append(
             {
-                "bufferView": len(buffer_views) - 1,
+                "bufferView": index_view,
                 "componentType": UNSIGNED_SHORT,
                 "type": "SCALAR",
                 "count": len(group),
@@ -116,14 +133,48 @@ def make_glb(track: Track, faces: list[Face]) -> bytes:
         )
         materials.append({"doubleSided": double_sided, "extensions": {UNLIT: {}}})
 
+    scene = {"name": track.name.title(), "nodes": [0, 1]}
+    extensions_used = [QUANTIZATION, UNLIT]
+    if collision is not None:
+        surface = collision.surface
+        height = collision.height
+        extensions_used.append(COLLISION_EXTENSION)
+        scene["extensions"] = {
+            COLLISION_EXTENSION: {
+                "version": 1,
+                "byteOrder": "big-endian",
+                "originXZ": [GRID_ORIGIN, GRID_ORIGIN],
+                "surfaceTileIndex": append_buffer_view(
+                    binary, buffer_views, surface.tile_index
+                ),
+                "surfaceCells": append_buffer_view(binary, buffer_views, surface.tiles),
+                "heightTileIndex": append_buffer_view(
+                    binary, buffer_views, height.tile_index
+                ),
+                "heightPlanes": append_buffer_view(binary, buffer_views, height.tiles),
+                "surface": {
+                    "tileCount": [TILE_COLUMNS, surface.rows],
+                    "cellsPerTile": SURFACE_CELLS_PER_TILE,
+                    "cellSize": TILE_SIZE / SURFACE_CELLS_PER_TILE,
+                    "blockedCode": BLOCKED_SURFACE,
+                },
+                "height": {
+                    "tileCount": [TILE_COLUMNS, height.rows],
+                    "cellsPerTile": HEIGHT_CELLS_PER_TILE,
+                    "cellSize": TILE_SIZE / HEIGHT_CELLS_PER_TILE,
+                    "unitsPerGLTFY": HEIGHT_UNITS_PER_GLTF_UNIT,
+                },
+            }
+        }
+
     scale = 1 / ROM_UNITS_PER_GLTF_UNIT
     half_pitch = track.camera_pitch / 2
     gltf = {
         "asset": {"version": "2.0", "generator": "virtuaracing"},
-        "extensionsUsed": [QUANTIZATION, UNLIT],
+        "extensionsUsed": extensions_used,
         "extensionsRequired": [QUANTIZATION, UNLIT],
         "scene": 0,
-        "scenes": [{"name": track.name.title(), "nodes": [0, 1]}],
+        "scenes": [scene],
         "nodes": [
             {"name": track.name.title(), "mesh": 0, "scale": [scale] * 3},
             {

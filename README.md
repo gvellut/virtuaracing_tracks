@@ -25,6 +25,8 @@ npm --prefix website run dev
 
 Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to orbit, right-drag or use the arrow keys on the focused canvas to pan, and scroll to zoom. **Race start** and **Overhead** reset the view. The VS Code launch configurations run the extractor and the local viewer server.
 
+Add `--embed-collision` to the extract command to include the collision grids and enable **Blocked areas**. The toggle tints visible geometry red wherever its X/Z position lies in a blocked cell.
+
 `npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
 
 ## ROM layout
@@ -58,4 +60,8 @@ On Medium's bridge at ROM `Z = 2000`, the surface grid gives road at `X = -6400`
 | Medium | `0x0A1B40` / `0x0A8340` | `0x07F040` / `0x085840` |
 | Expert | `0x1AC100` / `0x1B2D00` | `0x185E00` / `0x18C900` |
 
-The 68000 routines for surface lookup, height lookup, and boundary response start at `0x027F1E`, `0x028004`, and `0x027BF2` respectively. The GLB exporter uses the render geometry and race-start cameras.
+The 68000 routines for surface lookup, height lookup, and boundary response start at `0x027F1E`, `0x028004`, and `0x027BF2` respectively.
+
+With `--embed-collision`, the optional scene extension `VIRTUARACING_track_collision` points to four GLB buffer views containing the original big-endian data. The two tile indexes store unsigned 16-bit tile IDs in row order, with X increasing across each row and glTF Z increasing between rows. Surface tiles pack 16 × 16 cells, with the leftmost cell in the top two bits of each byte.
+
+Height tiles store 4 × 4 planes, each as four signed 16-bit words `(a, b, c, base)`. The player height routine at `0x027F86` computes `base - trunc(16 * (a * dx + c * dz) / b)`, with local coordinates `dx` and `dz` in the 0–63 range. The routine at `0x028004` multiplies by 16 after division. A zero `b` marks an empty plane. The extension records the origin, grid dimensions, cell sizes, and height scale in glTF units.
