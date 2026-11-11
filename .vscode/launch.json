@@ -20,6 +20,44 @@
       ]
     },
     {
+      "name": "Extract Virtua Racing audio",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "virtuaracing",
+      "python": "${workspaceFolder}/scripts/.venv/bin/python",
+      "windows": {
+        "python": "${workspaceFolder}/scripts/.venv/Scripts/python.exe"
+      },
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "extract-audio",
+        "--rom",
+        "${workspaceFolder}/assets/ROMS/Virtua Racing (Europe).md",
+        "--output-dir",
+        "${workspaceFolder}/assets/extracted/audio",
+        "--core",
+        "${input:picodriveCore}"
+      ]
+    },
+    {
+      "name": "Extract Virtua Racing models",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "virtuaracing",
+      "python": "${workspaceFolder}/scripts/.venv/bin/python",
+      "windows": {
+        "python": "${workspaceFolder}/scripts/.venv/Scripts/python.exe"
+      },
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "extract-models",
+        "--rom",
+        "${workspaceFolder}/assets/ROMS/Virtua Racing (Europe).md",
+        "--output-dir",
+        "${workspaceFolder}/assets/extracted/models"
+      ]
+    },
+    {
       "name": "Serve the circuit viewer",
       "type": "node",
       "request": "launch",
@@ -27,6 +65,13 @@
       "runtimeArgs": ["run", "dev"],
       "cwd": "${workspaceFolder}/website",
       "console": "integratedTerminal"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "picodriveCore",
+      "type": "promptString",
+      "description": "Absolute path to the PicoDrive Libretro core (.dylib, .so, or .dll)"
     }
   ]
 }

@@ -13,6 +13,7 @@ from .collision import (
     TILE_SIZE,
     TrackCollision,
 )
+from .models import MODEL_UNITS_PER_SVP_UNIT, Model
 from .rom import ROM_UNITS_PER_GLTF_UNIT, Face, Position, Track, to_gltf_axes
 
 VERTEX_RECORD = Struct("<hhh2xBBBB")
@@ -66,6 +67,43 @@ def append_buffer_view(
 
 def make_glb(
     track: Track, faces: list[Face], collision: TrackCollision | None = None
+) -> bytes:
+    scale = 1 / ROM_UNITS_PER_GLTF_UNIT
+    half_pitch = track.camera_pitch / 2
+    return build_glb(
+        track.name.title(),
+        faces,
+        scale,
+        collision=collision,
+        camera_node={
+            "name": "Race start",
+            "camera": 0,
+            "translation": [
+                coord * scale for coord in to_gltf_axes(track.camera_position)
+            ],
+            "rotation": [sin(half_pitch), 0, 0, cos(half_pitch)],
+        },
+    )
+
+
+def make_model_glb(model: Model) -> bytes:
+    scale = 1 / (MODEL_UNITS_PER_SVP_UNIT * ROM_UNITS_PER_GLTF_UNIT)
+    return build_glb(
+        model.name.replace("_", " ").title(),
+        model.faces,
+        scale,
+        source_offsets=model.offsets,
+    )
+
+
+def build_glb(
+    name: str,
+    faces: list[Face],
+    scale: float,
+    *,
+    collision: TrackCollision | None = None,
+    camera_node: dict | None = None,
+    source_offsets: list[int] | None = None,
 ) -> bytes:
     vertices = {}
     indices = {False: [], True: []}
@@ -133,7 +171,11 @@ def make_glb(
         )
         materials.append({"doubleSided": double_sided, "extensions": {UNLIT: {}}})
 
-    scene = {"name": track.name.title(), "nodes": [0, 1]}
+    nodes = [{"name": name, "mesh": 0, "scale": [scale] * 3}]
+    asset = {"version": "2.0", "generator": "virtuaracing"}
+    if source_offsets is not None:
+        asset["extras"] = {"romOffsets": source_offsets}
+    scene = {"name": name, "nodes": [0]}
     extensions_used = [QUANTIZATION, UNLIT]
     if collision is not None:
         surface = collision.surface
@@ -167,31 +209,25 @@ def make_glb(
             }
         }
 
-    scale = 1 / ROM_UNITS_PER_GLTF_UNIT
-    half_pitch = track.camera_pitch / 2
-    gltf = {
-        "asset": {"version": "2.0", "generator": "virtuaracing"},
-        "extensionsUsed": extensions_used,
-        "extensionsRequired": [QUANTIZATION, UNLIT],
-        "scene": 0,
-        "scenes": [scene],
-        "nodes": [
-            {"name": track.name.title(), "mesh": 0, "scale": [scale] * 3},
-            {
-                "name": "Race start",
-                "camera": 0,
-                "translation": [
-                    coord * scale for coord in to_gltf_axes(track.camera_position)
-                ],
-                "rotation": [sin(half_pitch), 0, 0, cos(half_pitch)],
-            },
-        ],
-        "cameras": [
+    camera_data = {}
+    if camera_node is not None:
+        nodes.append(camera_node)
+        scene["nodes"].append(1)
+        camera_data["cameras"] = [
             {
                 "type": "perspective",
                 "perspective": {"yfov": radians(48), "znear": 0.4, "zfar": 10000},
             }
-        ],
+        ]
+
+    gltf = {
+        "asset": asset,
+        "extensionsUsed": extensions_used,
+        "extensionsRequired": [QUANTIZATION, UNLIT],
+        "scene": 0,
+        "scenes": [scene],
+        "nodes": nodes,
+        **camera_data,
         "meshes": [{"primitives": primitives}],
         "materials": materials,
         "buffers": [{"byteLength": len(binary)}],

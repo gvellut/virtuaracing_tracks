@@ -29,6 +29,13 @@ Add `--embed-collision` to the extract command to include the collision grids an
 
 `npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
 
+## Export audio and standalone models
+
+The uv project also provides `virtuaracing extract-audio` and `virtuaracing extract-models`. Both take `--rom` and `--output-dir`. The **Extract Virtua Racing audio** and **Extract Virtua Racing models** VS Code configurations use `assets/extracted/` for local output.
+
+- **Audio.** Supply a compiled PicoDrive Libretro core with `--core` or set `PICODRIVE_CORE`. The exporter runs the ROM's Z80 driver in PicoDrive to render 30 unique music cues and the sequenced effects, then decodes the ROM's 4-bit delta PCM samples into mono WAVs at a nominal PAL rate of 7 kHz. Looping cues default to 60 seconds, adjustable with `--loop-seconds`. The engine WAVs capture three-second examples at idle and high pitch. The music table starts at `0x0E8AAE` and the streamed sample table starts at `0x0E8992`. For the core source and its Libretro build files, see [PicoDrive](https://github.com/libretro/picodrive).
+- **Models.** The exporter reads 145 counted polygon records between `0x108000` and `0x130242` and adds an assembled `player_car.glb` using the game's wheel offsets. It exports individual car parts and pit crew poses. GLBs record the source offsets in `asset.extras.romOffsets` and use the Beginner palette as the default for standalone models.
+
 ## ROM layout
 
 | Circuit | Segment pointers | First segment | Palette | Segments | Faces |
