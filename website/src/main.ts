@@ -22,6 +22,10 @@ const startButton = document.querySelector<HTMLButtonElement>("#start-view")!;
 const overheadButton = document.querySelector<HTMLButtonElement>("#overhead-view")!;
 const collisionToggle = document.querySelector<HTMLInputElement>("#blocked-areas")!;
 
+const WHEEL_TRAVEL_DISTANCE = 10;
+// Match OrbitControls' conversions for pixel, line, and page wheel deltas.
+const WHEEL_DELTA_PIXELS = [1, 16, 100];
+
 const keyboardDirections = new Map([
   ["ArrowUp", new Vector3(0, 0, -1)],
   ["ArrowDown", new Vector3(0, 0, 1)],
@@ -59,7 +63,7 @@ function initializeViewer() {
 
   const loader = new GLTFLoader();
   const bounds = new Box3();
-  const keyboardOffset = new Vector3();
+  const cameraOffset = new Vector3();
   let track: Group | undefined;
   let startCamera: PerspectiveCamera | undefined;
   let collision: CollisionOverlay | undefined;
@@ -189,17 +193,41 @@ function initializeViewer() {
 
   canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
   controls.addEventListener("start", () => { overhead = false; });
+  canvas.addEventListener("wheel", (event) => {
+    if (!controls.enabled || !controls.enableZoom || event.buttons !== 0 || event.ctrlKey) return;
+
+    const deltaScale = WHEEL_DELTA_PIXELS[event.deltaMode] ?? 1;
+    const delta = event.deltaY * deltaScale;
+    if (delta >= 0) return;
+
+    const distance = controls.getDistance();
+    const closeDistance = Math.max(0, distance - WHEEL_TRAVEL_DISTANCE);
+    // Use the same exponential dolly as OrbitControls up to the handoff.
+    const zoom = Math.log(0.95) * controls.zoomSpeed * delta / 100;
+    const zoomToThreshold = Math.log1p(closeDistance / WHEEL_TRAVEL_DISTANCE);
+    if (zoom <= zoomToThreshold) return;
+
+    // Consume the crossing event before OrbitControls applies its own dolly.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    overhead = false;
+    const travel = (zoom - zoomToThreshold) * WHEEL_TRAVEL_DISTANCE;
+    cameraOffset.subVectors(controls.target, camera.position).divideScalar(distance);
+    camera.position.addScaledVector(cameraOffset, closeDistance + travel);
+    controls.target.addScaledVector(cameraOffset, travel);
+    controls.update();
+  }, { capture: true, passive: false });
   canvas.addEventListener("keydown", (event) => {
     const direction = keyboardDirections.get(event.key);
     if (!direction || !controls.enabled || event.altKey || event.ctrlKey || event.metaKey) return;
 
     event.preventDefault();
     overhead = false;
-    keyboardOffset.copy(direction).applyQuaternion(camera.quaternion)
+    cameraOffset.copy(direction).applyQuaternion(camera.quaternion)
       .multiplyScalar(controls.getDistance() * 0.04);
     // Move the orbit target with the camera to preserve the viewing angle and distance.
-    camera.position.add(keyboardOffset);
-    controls.target.add(keyboardOffset);
+    camera.position.add(cameraOffset);
+    controls.target.add(cameraOffset);
     controls.update();
   });
   startButton.addEventListener("click", resetStart);
