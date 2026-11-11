@@ -42,3 +42,20 @@ The two nibbles of the high header byte select colors from the first 16 Genesis 
 Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. The viewer uses a 48° vertical field of view and a plain sky backdrop.
 
 Format references include [From bytes to 3d](https://freds72.itch.io/virtua-racing/devlog/100269/from-bytes-to-3d) and [Sega Virtua Processor research](https://forums.sonicretro.org/threads/sega-virtua-processor-virtua-racing-research.38296/).
+
+## Track collision and ground
+
+The European ROM stores track collision in two X/Z grids. Each grid uses an index of coarse tiles to locate finer cells. The sizes below are in the render mesh's ROM coordinates.
+
+- **Surface and obstacles.** The game samples four contact points around the car in a grid of 32-unit cells with two bits per cell. Code `0` is the main driving surface, `2` blocks movement, and `1` and `3` occur along verges and road edges. A wall or rail blocks the car where the grid marks its footprint as blocked. When a contact enters a blocked cell, the boundary routine can retry the move in quarter steps and keep the last clear position.
+- **Height and slope.** The height grid stores one plane per 128-unit cell. The game evaluates the plane at the car's X/Z position and samples nearby heights to tilt the car along and across the slope.
+
+On Medium's bridge at ROM `Z = 2000`, the surface grid gives road at `X = -6400`, edge strip at `X = -6800`, and blocked space at `X = -6840`. The height lookup follows the rising deck.
+
+| Circuit | Surface index / data | Height index / data |
+| --- | --- | --- |
+| Beginner | `0x06585A` / `0x06C85A` | `0x03F0DA` / `0x0461DA` |
+| Medium | `0x0A1B40` / `0x0A8340` | `0x07F040` / `0x085840` |
+| Expert | `0x1AC100` / `0x1B2D00` | `0x185E00` / `0x18C900` |
+
+The 68000 routines for surface lookup, height lookup, and boundary response start at `0x027F1E`, `0x028004`, and `0x027BF2` respectively. The GLB exporter uses the render geometry and race-start cameras.
