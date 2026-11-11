@@ -89,7 +89,11 @@ function initializeViewer() {
     camera.fov = startCamera.fov;
     camera.updateProjectionMatrix();
     startCamera.getWorldPosition(camera.position);
-    startCamera.getWorldDirection(controls.target).multiplyScalar(24).add(camera.position);
+    startCamera.getWorldDirection(controls.target)
+      .setY(0)
+      .normalize()
+      .multiplyScalar(24)
+      .add(camera.position);
     controls.update();
     render();
   }

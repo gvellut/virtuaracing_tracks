@@ -74,7 +74,7 @@ The game's 68000 table at `0x0221FC` holds the three segment-table addresses in 
 
 The two nibbles of the high header byte select colors from the first 16 Genesis CRAM entries of each course's palette. The palette pointers are at `0x0248FC`. The GLB blends the two colors for an unlit surface and slightly lifts road markings to preserve their draw order. It triangulates quads and shares 16-bit positions and indices across faces with matching vertex colors.
 
-Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. The viewer uses a 48° vertical field of view and a plain sky backdrop.
+Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. For **Race start**, the viewer uses the captured position and heading with a level pitch, a 48° vertical field of view, and a plain sky backdrop.
 
 Format references include [From bytes to 3d](https://freds72.itch.io/virtua-racing/devlog/100269/from-bytes-to-3d) and [Sega Virtua Processor research](https://forums.sonicretro.org/threads/sega-virtua-processor-virtua-racing-research.38296/).
 
