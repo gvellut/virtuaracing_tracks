@@ -3,7 +3,10 @@ import {
   Color,
   Mesh,
   PerspectiveCamera,
+  Quaternion,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
   type Group,
@@ -23,8 +26,17 @@ const overheadButton = document.querySelector<HTMLButtonElement>("#overhead-view
 const collisionToggle = document.querySelector<HTMLInputElement>("#blocked-areas")!;
 
 const WHEEL_TRAVEL_DISTANCE = 10;
+const WHEEL_FOCUS_PAUSE_MS = 250;
 // Match OrbitControls' conversions for pixel, line, and page wheel deltas.
 const WHEEL_DELTA_PIXELS = [1, 16, 100];
+
+type WheelFocus = {
+  x: number;
+  y: number;
+  lastEvent: number;
+  direction: Vector3;
+  distance: number;
+};
 
 const keyboardDirections = new Map([
   ["ArrowUp", new Vector3(0, 0, -1)],
@@ -34,6 +46,13 @@ const keyboardDirections = new Map([
   ["PageUp", new Vector3(0, 1, 0)],
   ["PageDown", new Vector3(0, -1, 0)],
 ]);
+
+function zoomedDistance(distance: number, amount: number) {
+  const offset = distance / WHEEL_TRAVEL_DISTANCE - 1;
+  // The logarithmic and linear portions meet at the same speed.
+  const next = (offset > 0 ? Math.log1p(offset) : offset) - amount;
+  return WHEEL_TRAVEL_DISTANCE * (next > 0 ? Math.exp(next) : 1 + next);
+}
 
 function disposeTrack(track: Group) {
   track.traverse((object) => {
@@ -59,11 +78,17 @@ function initializeViewer() {
   controls.cursorStyle = "grab";
   controls.minDistance = 1;
   controls.maxDistance = 8_000;
-  controls.addEventListener("change", render);
 
   const loader = new GLTFLoader();
   const bounds = new Box3();
   const cameraOffset = new Vector3();
+  const raycaster = new Raycaster();
+  const pointer = new Vector2();
+  const dragOrientation = new Quaternion();
+  const dragRotation = new Quaternion();
+  let dragPivot: Vector3 | undefined;
+  let wheelFocus: WheelFocus | undefined;
+  let interacting = false;
   let track: Group | undefined;
   let startCamera: PerspectiveCamera | undefined;
   let collision: CollisionOverlay | undefined;
@@ -75,10 +100,26 @@ function initializeViewer() {
     if (track) renderer.render(scene, camera);
   }
 
+  function pickTrackPoint(clientX: number, clientY: number) {
+    if (!track) return;
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+
+    pointer.set(2 * (clientX - left) / width - 1, 1 - 2 * (clientY - top) / height);
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointer, camera);
+    // Convert the camera's clip depths to distances along this ray.
+    const depthScale = raycaster.ray.direction.dot(camera.getWorldDirection(cameraOffset));
+    raycaster.near = camera.near / depthScale;
+    raycaster.far = camera.far / depthScale;
+    return raycaster.intersectObject(track)[0];
+  }
+
   function resize() {
     const { clientWidth: width, clientHeight: height } = viewport;
     if (!width || !height) return;
 
+    wheelFocus = undefined;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
@@ -88,6 +129,8 @@ function initializeViewer() {
 
   function resetStart() {
     if (!startCamera) return;
+    dragPivot = undefined;
+    wheelFocus = undefined;
     overhead = false;
     scene.background = sky;
     camera.fov = startCamera.fov;
@@ -104,6 +147,8 @@ function initializeViewer() {
 
   function resetOverhead() {
     if (!track) return;
+    dragPivot = undefined;
+    wheelFocus = undefined;
     overhead = true;
     scene.background = backdrop;
     camera.fov = 48;
@@ -134,6 +179,8 @@ function initializeViewer() {
     collisionToggle.disabled = true;
     collisionToggle.checked = false;
     controls.enabled = false;
+    dragPivot = undefined;
+    wheelFocus = undefined;
     collision?.dispose();
     collision = undefined;
     if (track) {
@@ -191,30 +238,87 @@ function initializeViewer() {
     }
   }
 
-  canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
-  controls.addEventListener("start", () => { overhead = false; });
+  canvas.addEventListener("pointerdown", (event) => {
+    canvas.focus({ preventScroll: true });
+    if (!controls.enabled || !controls.enableRotate || !event.isPrimary
+      || event.button !== 0 || event.pointerType === "touch"
+      || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    dragPivot = pickTrackPoint(event.clientX, event.clientY)?.point;
+    dragOrientation.copy(camera.quaternion);
+  });
+  controls.addEventListener("change", () => {
+    if (dragPivot) {
+      // Shift the built-in orbit from the view center to the picked track point.
+      dragRotation.copy(dragOrientation).invert().premultiply(camera.quaternion);
+      cameraOffset.subVectors(controls.target, dragPivot).applyQuaternion(dragRotation)
+        .add(dragPivot).sub(controls.target);
+      camera.position.add(cameraOffset);
+      controls.target.add(cameraOffset);
+      dragOrientation.copy(camera.quaternion);
+    }
+    render();
+  });
+  controls.addEventListener("start", () => {
+    overhead = false;
+    interacting = true;
+    wheelFocus = undefined;
+  });
+  controls.addEventListener("end", () => {
+    interacting = false;
+    dragPivot = undefined;
+  });
   canvas.addEventListener("wheel", (event) => {
-    if (!controls.enabled || !controls.enableZoom || event.buttons !== 0 || event.ctrlKey) return;
+    if (!controls.enabled || !controls.enableZoom || interacting || event.ctrlKey) return;
 
     const deltaScale = WHEEL_DELTA_PIXELS[event.deltaMode] ?? 1;
     const delta = event.deltaY * deltaScale;
-    if (delta >= 0) return;
+    if (delta === 0) return;
+
+    // Keep the ray through a continuous scroll, even after passing the picked surface.
+    if (wheelFocus && (wheelFocus.x !== event.clientX || wheelFocus.y !== event.clientY)) {
+      wheelFocus = undefined;
+    }
+    if (!wheelFocus || event.timeStamp - wheelFocus.lastEvent > WHEEL_FOCUS_PAUSE_MS) {
+      const hit = pickTrackPoint(event.clientX, event.clientY);
+      if (hit) {
+        wheelFocus = {
+          x: event.clientX,
+          y: event.clientY,
+          lastEvent: event.timeStamp,
+          direction: raycaster.ray.direction.clone(),
+          distance: hit.distance,
+        };
+      }
+    }
+    if (!wheelFocus && delta > 0) return;
 
     const distance = controls.getDistance();
-    const closeDistance = Math.max(0, distance - WHEEL_TRAVEL_DISTANCE);
-    // Use the same exponential dolly as OrbitControls up to the handoff.
     const zoom = Math.log(0.95) * controls.zoomSpeed * delta / 100;
-    const zoomToThreshold = Math.log1p(closeDistance / WHEEL_TRAVEL_DISTANCE);
-    if (zoom <= zoomToThreshold) return;
+    const focusDistance = wheelFocus?.distance ?? distance;
+    const scaleDistance = Math.max(focusDistance, WHEEL_TRAVEL_DISTANCE);
+    const nextFocusDistance = Math.min(
+      zoomedDistance(focusDistance, zoom),
+      scaleDistance * controls.maxDistance / distance,
+    );
+    // Scale the view target with the zoom and keep its gap steady during linear travel.
+    const nextDistance = Math.max(
+      Math.min(distance, WHEEL_TRAVEL_DISTANCE),
+      distance * Math.max(nextFocusDistance, WHEEL_TRAVEL_DISTANCE) / scaleDistance,
+    );
 
-    // Consume the crossing event before OrbitControls applies its own dolly.
+    // Consume the event before OrbitControls applies its own dolly.
     event.preventDefault();
     event.stopImmediatePropagation();
     overhead = false;
-    const travel = (zoom - zoomToThreshold) * WHEEL_TRAVEL_DISTANCE;
-    cameraOffset.subVectors(controls.target, camera.position).divideScalar(distance);
-    camera.position.addScaledVector(cameraOffset, closeDistance + travel);
-    controls.target.addScaledVector(cameraOffset, travel);
+    camera.getWorldDirection(cameraOffset);
+    camera.position.addScaledVector(wheelFocus?.direction ?? cameraOffset, focusDistance - nextFocusDistance);
+    // Keep looking in the same direction while the camera moves along the cursor ray.
+    controls.target.copy(camera.position).addScaledVector(cameraOffset, nextDistance);
+    if (wheelFocus) {
+      wheelFocus.distance = nextFocusDistance;
+      wheelFocus.lastEvent = event.timeStamp;
+    }
     controls.update();
   }, { capture: true, passive: false });
   canvas.addEventListener("keydown", (event) => {
@@ -223,6 +327,7 @@ function initializeViewer() {
 
     event.preventDefault();
     overhead = false;
+    wheelFocus = undefined;
     cameraOffset.copy(direction).applyQuaternion(camera.quaternion)
       .multiplyScalar(controls.getDistance() * 0.04);
     // Move the orbit target with the camera to preserve the viewing angle and distance.

@@ -6,7 +6,7 @@
 
 The README records the verified ROM offsets and the SVP DRAM locations used to recover the camera. The captured poses apply to the single-player countdown and are specific to this ROM. Position and heading must use the same axis conversion as the track mesh.
 
-The viewer projects the GLB camera's forward direction onto the horizontal X/Z plane for the Race start view. Keyboard movement on the focused canvas translates the camera and the OrbitControls target together along camera-local axes. Scrolling in closes the gap to the target down to 10 scene units and then moves both forward. These controls are in `main.ts`.
+The viewer projects the GLB camera's forward direction onto the horizontal X/Z plane for the Race start view. Keyboard movement on the focused canvas translates the camera and the OrbitControls target together along camera-local axes. The wheel zooms along the ray to the track point under the cursor and switches to linear travel within 10 scene units. The same ray stays active through a continuous scroll so the camera can travel past the point. A left drag picks a track surface point at pointer-down and keeps it in the same place on screen during the orbit. Both controls use the view center when the pointer misses the track. These controls are in `main.ts`.
 
 Surface and height grids have independent row counts. Their tile data is stored byte-for-byte in the scene extension's buffer views. The metadata expresses the grid origin and cell sizes in glTF world coordinates, where the row axis points along positive glTF Z.
 
