@@ -1,0 +1,161 @@
+import json
+from math import cos, radians, sin
+from struct import Struct, pack
+
+from .rom import ROM_UNITS_PER_GLTF_UNIT, Face, Position, Track, to_gltf_axes
+
+VERTEX_RECORD = Struct("<hhh2xBBBB")
+ARRAY_BUFFER = 34962
+ELEMENT_ARRAY_BUFFER = 34963
+SHORT = 5122
+UNSIGNED_SHORT = 5123
+UNSIGNED_BYTE = 5121
+QUANTIZATION = "KHR_mesh_quantization"
+UNLIT = "KHR_materials_unlit"
+
+
+def normal(a: Position, b: Position, c: Position) -> Position:
+    ux, uy, uz = (end - start for start, end in zip(a, b))
+    vx, vy, vz = (end - start for start, end in zip(a, c))
+    return uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+
+
+def triangulate(vertices: list[Position]) -> list[tuple[int, int, int]]:
+    if len(vertices) == 3:
+        return [(0, 1, 2)] if any(normal(*vertices)) else []
+
+    a, b, c, d = vertices
+    first, second = normal(a, b, c), normal(a, c, d)
+    # A concave quad needs the other diagonal when it is the one
+    # that gives triangles with consistent winding.
+    triangles = [(0, 1, 2), (0, 2, 3)]
+    if sum(x * y for x, y in zip(first, second)) < 0:
+        alternative = normal(b, c, d), normal(b, d, a)
+        if sum(x * y for x, y in zip(*alternative)) >= 0:
+            triangles = [(1, 2, 3), (1, 3, 0)]
+
+    return [
+        (i, j, k)
+        for i, j, k in triangles
+        if any(normal(vertices[i], vertices[j], vertices[k]))
+    ]
+
+
+def make_glb(track: Track, faces: list[Face]) -> bytes:
+    vertices = {}
+    indices = {False: [], True: []}
+    binary = bytearray()
+    for face in faces:
+        for triangle in triangulate(face.vertices):
+            for corner in triangle:
+                position = face.vertices[corner]
+                key = (position, face.color)
+                if key not in vertices:
+                    vertices[key] = len(vertices)
+                    binary.extend(VERTEX_RECORD.pack(*position, *face.color, 255))
+                indices[face.double_sided].append(vertices[key])
+
+    axes = list(zip(*(position for position, _ in vertices)))
+    count = len(vertices)
+    buffer_views = [
+        {
+            "buffer": 0,
+            "byteLength": len(binary),
+            "byteStride": VERTEX_RECORD.size,
+            "target": ARRAY_BUFFER,
+        },
+    ]
+    accessors = [
+        {
+            "bufferView": 0,
+            "componentType": SHORT,
+            "type": "VEC3",
+            "count": count,
+            "min": [min(axis) for axis in axes],
+            "max": [max(axis) for axis in axes],
+        },
+        {
+            "bufferView": 0,
+            "byteOffset": 8,
+            "componentType": UNSIGNED_BYTE,
+            "normalized": True,
+            "type": "VEC4",
+            "count": count,
+        },
+    ]
+    materials = []
+    primitives = []
+    for double_sided, group in indices.items():
+        if not group:
+            continue
+        packed_indices = pack(f"<{len(group)}H", *group)
+        buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": len(binary),
+                "byteLength": len(packed_indices),
+                "target": ELEMENT_ARRAY_BUFFER,
+            }
+        )
+        binary.extend(packed_indices)
+        binary.extend(b"\0" * (-len(binary) % 4))
+        accessors.append(
+            {
+                "bufferView": len(buffer_views) - 1,
+                "componentType": UNSIGNED_SHORT,
+                "type": "SCALAR",
+                "count": len(group),
+            }
+        )
+        primitives.append(
+            {
+                "attributes": {"POSITION": 0, "COLOR_0": 1},
+                "indices": len(accessors) - 1,
+                "material": len(materials),
+            }
+        )
+        materials.append({"doubleSided": double_sided, "extensions": {UNLIT: {}}})
+
+    scale = 1 / ROM_UNITS_PER_GLTF_UNIT
+    half_pitch = track.camera_pitch / 2
+    gltf = {
+        "asset": {"version": "2.0", "generator": "virtuaracing"},
+        "extensionsUsed": [QUANTIZATION, UNLIT],
+        "extensionsRequired": [QUANTIZATION, UNLIT],
+        "scene": 0,
+        "scenes": [{"name": track.name.title(), "nodes": [0, 1]}],
+        "nodes": [
+            {"name": track.name.title(), "mesh": 0, "scale": [scale] * 3},
+            {
+                "name": "Race start",
+                "camera": 0,
+                "translation": [
+                    coord * scale for coord in to_gltf_axes(track.camera_position)
+                ],
+                "rotation": [sin(half_pitch), 0, 0, cos(half_pitch)],
+            },
+        ],
+        "cameras": [
+            {
+                "type": "perspective",
+                "perspective": {"yfov": radians(48), "znear": 0.4, "zfar": 10000},
+            }
+        ],
+        "meshes": [{"primitives": primitives}],
+        "materials": materials,
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+    }
+    document = json.dumps(gltf, separators=(",", ":")).encode()
+    document += b" " * (-len(document) % 4)
+    size = 12 + 8 + len(document) + 8 + len(binary)
+    return b"".join(
+        (
+            pack("<4sII", b"glTF", 2, size),
+            pack("<I4s", len(document), b"JSON"),
+            document,
+            pack("<I4s", len(binary), b"BIN\0"),
+            binary,
+        )
+    )

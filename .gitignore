@@ -1,0 +1,7 @@
+/scripts/.venv/
+/scripts/.ruff_cache/
+__pycache__/
+/website/node_modules/
+/website/dist/
+/website/public/tracks/
+*.glb

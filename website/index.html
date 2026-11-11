@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141922" />
+    <link rel="icon" href="data:," />
+    <title>Virtua Racing · Mega Drive circuit viewer</title>
+  </head>
+  <body>
+    <main class="app">
+      <header class="masthead">
+        <h1>Virtua <span>Racing</span></h1>
+        <p>Mega Drive circuit viewer</p>
+      </header>
+      <div class="workspace">
+        <aside class="sidebar">
+          <fieldset id="track-select">
+            <legend>Circuits</legend>
+            <label><input type="radio" name="track" value="beginner" checked /> Beginner</label>
+            <label><input type="radio" name="track" value="medium" /> Medium</label>
+            <label><input type="radio" name="track" value="expert" /> Expert</label>
+          </fieldset>
+          <section class="navigation" aria-labelledby="navigation-title">
+            <h2 id="navigation-title">Navigation</h2>
+            <dl id="navigation-help">
+              <div><dt>Orbit</dt><dd>Drag</dd></div>
+              <div><dt>Pan</dt><dd>Right-drag or arrow keys</dd></div>
+              <div><dt>Zoom</dt><dd>Scroll or pinch</dd></div>
+            </dl>
+          </section>
+        </aside>
+        <section class="viewer" aria-labelledby="track-name">
+          <div class="toolbar">
+            <h2 id="track-name">Beginner</h2>
+            <div class="view-actions">
+              <button type="button" id="start-view" disabled>Race start</button>
+              <button type="button" id="overhead-view" disabled>Overhead</button>
+            </div>
+          </div>
+          <div class="viewport" id="viewport">
+            <canvas
+              id="track-canvas"
+              tabindex="0"
+              aria-label="Interactive 3D circuit"
+              aria-describedby="navigation-help"
+            ></canvas>
+            <div id="status" role="status">Loading circuit…</div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

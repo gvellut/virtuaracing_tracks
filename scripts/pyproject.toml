@@ -1,14 +1,14 @@
 [project]
 name = "virtuaracing"
 version = "0.1.0"
-description = "Add your description here"
+description = "Extract Virtua Racing circuits from the European Mega Drive ROM"
 readme = "README.md"
 authors = [{ name = "Guilhem Vellut", email = "guilhem.vellut@gmail.com" }]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = ["attrs>=25.4", "click>=8.2"]
 
 [project.scripts]
-scripts = "virtuaracing:__main__"
+virtuaracing = "virtuaracing.__main__:cli"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

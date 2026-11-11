@@ -1,15 +1,44 @@
 # virtuaracing_tracks
 
-Virtua Racing Tracks extractor / web viewer
+Extract and explore the three Mega Drive Virtua Racing circuits in a static Three.js viewer.
 
-## Existing information
+## Input ROM
 
-https://freds72.itch.io/virtua-racing/devlog/100269/from-bytes-to-3d
-https://forums.sonicretro.org/threads/sega-virtua-processor-virtua-racing-research.38296/
+European Virtua Racing Genesis ROM:
 
+https://www.planetemu.net/en/rom/sega-mega-drive/virtua-racing-europe
 
-So for anyone looking to extract the stages 3D models from the european Virtua Racing ROM, here are the addresses:
+Use the raw, unmodified 2 MiB European `.md` image. The extractor checks its SHA-256 before reading the track data.
 
-beginner: 0x00138200 palette: 0x001d3020
-medium: 0x0014c200 palette: 0x001d30a0
-expert: 0x00164298 palette: 0x001d3120
+## Run locally
+
+From the repository root, with uv and Python 3.14, Node.js 22.12+ and npm 11.10+:
+
+```sh
+uv sync --project scripts --locked
+uv run --project scripts --locked virtuaracing extract \
+  --rom "assets/ROMS/Virtua Racing (Europe).md" \
+  --output-dir website/public/tracks
+npm --prefix website ci
+npm --prefix website run dev
+```
+
+Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to orbit, right-drag or use the arrow keys on the focused canvas to pan, and scroll to zoom. **Race start** and **Overhead** reset the view. The VS Code launch configurations run the extractor and the local viewer server.
+
+`npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
+
+## ROM layout
+
+| Circuit | Segment pointers | First segment | Palette | Segments | Faces |
+| --- | --- | --- | --- | ---: | ---: |
+| Beginner | `0x00138000` | `0x00138200` | `0x001D3020` | 128 | 3,264 |
+| Medium | `0x0014C000` | `0x0014C200` | `0x001D30A0` | 128 | 3,657 |
+| Expert | `0x00164000` | `0x00164298` | `0x001D3120` | 166 | 4,420 |
+
+The game's 68000 table at `0x0221FC` holds the three segment-table addresses in SVP word units. Each segment table contains big-endian 32-bit ROM offsets and ends at its first segment. A segment starts with a 16-bit face count minus one, followed by a two-byte header and three or four signed 16-bit XYZ triples per face. Positions are absolute. The low header byte uses `0x10` for triangles, `0x20` for the dithering pattern and `0x40` for backface culling.
+
+The two nibbles of the high header byte select colors from the first 16 Genesis CRAM entries of each course's palette. The palette pointers are at `0x0248FC`. The GLB blends the two colors for an unlit surface and slightly lifts road markings to preserve their draw order. It triangulates quads and shares 16-bit positions and indices across faces with matching vertex colors.
+
+Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. The viewer uses a 48° vertical field of view and a plain sky backdrop.
+
+Format references include [From bytes to 3d](https://freds72.itch.io/virtua-racing/devlog/100269/from-bytes-to-3d) and [Sega Virtua Processor research](https://forums.sonicretro.org/threads/sega-virtua-processor-virtua-racing-research.38296/).
