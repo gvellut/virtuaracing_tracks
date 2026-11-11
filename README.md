@@ -23,7 +23,7 @@ npm --prefix website ci
 npm --prefix website run dev
 ```
 
-Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to orbit, right-drag or use the arrow keys on the focused canvas to pan, and scroll to zoom. **Race start** and **Overhead** reset the view. The VS Code launch configurations run the extractor and the local viewer server.
+Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to orbit, right-drag to pan, and scroll to zoom. With the canvas focused, use Up and Down to move forward and backward, Left and Right to strafe, and Page Up and Page Down to move up and down relative to the camera. **Race start** and **Overhead** reset the view. The VS Code launch configurations run the extractor and the local viewer server.
 
 Add `--embed-collision` to the extract command to include the collision grids and enable **Blocked areas**. The toggle tints visible geometry red wherever its X/Z position lies in a blocked cell.
 

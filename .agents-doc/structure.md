@@ -6,6 +6,8 @@
 
 The README records the verified ROM offsets and the SVP DRAM locations used to recover the camera. The captured poses apply to the single-player countdown and are specific to this ROM. Position and heading must use the same axis conversion as the track mesh.
 
+The viewer handles keyboard movement on the focused canvas in `main.ts`. It translates the camera and the OrbitControls target together along camera-local axes.
+
 Surface and height grids have independent row counts. Their tile data is stored byte-for-byte in the scene extension's buffer views. The metadata expresses the grid origin and cell sizes in glTF world coordinates, where the row axis points along positive glTF Z.
 
 `extract-models` reads the standalone SVP model banks via the same polygon decoder as the tracks. The banks have two intervening pointer tables and an uncounted strip polygon. The assembled car uses the wheel placement triples from `0x0B5534` in SVP placement units, which are 32 local model units each.

@@ -36,8 +36,16 @@
             <h2 id="navigation-title">Navigation</h2>
             <dl id="navigation-help">
               <div><dt>Orbit</dt><dd>Drag</dd></div>
-              <div><dt>Pan</dt><dd>Right-drag or arrow keys</dd></div>
+              <div><dt>Pan</dt><dd>Right-drag</dd></div>
               <div><dt>Zoom</dt><dd>Scroll or pinch</dd></div>
+            </dl>
+          </section>
+          <section class="navigation" aria-labelledby="keyboard-title">
+            <h2 id="keyboard-title">Keyboard</h2>
+            <dl id="keyboard-help">
+              <div><dt>Forward / back</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd></div>
+              <div><dt>Strafe left / right</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd></div>
+              <div><dt>Up / down</dt><dd><kbd>Page Up</kbd> / <kbd>Page Down</kbd></dd></div>
             </dl>
           </section>
         </aside>
@@ -57,7 +65,7 @@
               id="track-canvas"
               tabindex="0"
               aria-label="Interactive 3D circuit"
-              aria-describedby="navigation-help"
+              aria-describedby="navigation-help keyboard-help"
             ></canvas>
             <div id="status" role="status">Loading circuit…</div>
           </div>

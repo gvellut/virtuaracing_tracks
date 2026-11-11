@@ -22,6 +22,15 @@ const startButton = document.querySelector<HTMLButtonElement>("#start-view")!;
 const overheadButton = document.querySelector<HTMLButtonElement>("#overhead-view")!;
 const collisionToggle = document.querySelector<HTMLInputElement>("#blocked-areas")!;
 
+const keyboardDirections = new Map([
+  ["ArrowUp", new Vector3(0, 0, -1)],
+  ["ArrowDown", new Vector3(0, 0, 1)],
+  ["ArrowLeft", new Vector3(-1, 0, 0)],
+  ["ArrowRight", new Vector3(1, 0, 0)],
+  ["PageUp", new Vector3(0, 1, 0)],
+  ["PageDown", new Vector3(0, -1, 0)],
+]);
+
 function disposeTrack(track: Group) {
   track.traverse((object) => {
     if (object instanceof Mesh) {
@@ -43,7 +52,6 @@ function initializeViewer() {
 
   const camera = new PerspectiveCamera(48, 1, 0.4, 10_000);
   const controls = new OrbitControls(camera, canvas);
-  controls.listenToKeyEvents(canvas);
   controls.cursorStyle = "grab";
   controls.minDistance = 1;
   controls.maxDistance = 8_000;
@@ -51,6 +59,7 @@ function initializeViewer() {
 
   const loader = new GLTFLoader();
   const bounds = new Box3();
+  const keyboardOffset = new Vector3();
   let track: Group | undefined;
   let startCamera: PerspectiveCamera | undefined;
   let collision: CollisionOverlay | undefined;
@@ -177,8 +186,18 @@ function initializeViewer() {
   canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
   controls.addEventListener("start", () => { overhead = false; });
   canvas.addEventListener("keydown", (event) => {
-    if (event.key.startsWith("Arrow")) overhead = false;
-  }, { capture: true });
+    const direction = keyboardDirections.get(event.key);
+    if (!direction || !controls.enabled || event.altKey || event.ctrlKey || event.metaKey) return;
+
+    event.preventDefault();
+    overhead = false;
+    keyboardOffset.copy(direction).applyQuaternion(camera.quaternion)
+      .multiplyScalar(controls.getDistance() * 0.04);
+    // Move the orbit target with the camera to preserve the viewing angle and distance.
+    camera.position.add(keyboardOffset);
+    controls.target.add(keyboardOffset);
+    controls.update();
+  });
   startButton.addEventListener("click", resetStart);
   overheadButton.addEventListener("click", resetOverhead);
   collisionToggle.addEventListener("change", () => {
