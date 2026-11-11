@@ -33,11 +33,18 @@ button {
 
 .masthead {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 1.2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.masthead-title {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.45rem 1.25rem;
-  padding-bottom: 1.2rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .masthead h1 {
@@ -59,6 +66,19 @@ button {
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.repository-link {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: max(44px, 2.75rem);
+  height: max(44px, 2.75rem);
+  border-radius: 0.35rem;
+}
+
+.repository-link:hover {
+  background: var(--panel);
 }
 
 .workspace {
