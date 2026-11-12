@@ -93,7 +93,7 @@ function initializeViewer() {
   const pointer = new Vector2();
   const dragOrientation = new Quaternion();
   const dragRotation = new Quaternion();
-  const heldDirections = new Set<Vector3>();
+  const heldKeys = new Map<string, Vector3>();
   const keyboardMovement = new Vector3();
   let keyboardFrame: number | undefined;
   let lastKeyboardFrame = 0;
@@ -184,14 +184,15 @@ function initializeViewer() {
   }
 
   function stopKeyboardNavigation() {
-    heldDirections.clear();
+    heldKeys.clear();
     if (keyboardFrame !== undefined) cancelAnimationFrame(keyboardFrame);
     keyboardFrame = undefined;
   }
 
   function moveWithKeyboard(seconds: number) {
     keyboardMovement.set(0, 0, 0);
-    for (const direction of heldDirections) keyboardMovement.add(direction);
+    // An arrow key and its numpad equivalent can both map to the same direction.
+    for (const direction of new Set(heldKeys.values())) keyboardMovement.add(direction);
     const angle = shiftHeld ? 0 : -keyboardMovement.x * KEYBOARD_TURN_RATE * seconds;
     if (!shiftHeld) keyboardMovement.x = 0;
     if (angle === 0 && keyboardMovement.lengthSq() === 0) return;
@@ -406,7 +407,16 @@ function initializeViewer() {
 
     event.preventDefault();
     if (event.repeat) return;
-    heldDirections.add(direction);
+    // Match the release to the physical key even if its reported value changes.
+    const key = event.code || event.key;
+    const staleDirection = heldKeys.get(key);
+    if (staleDirection) {
+      // A fresh press means the earlier release was missed. Clear that axis before restarting it.
+      for (const [heldKey, heldDirection] of heldKeys) {
+        if (staleDirection.dot(heldDirection) !== 0) heldKeys.delete(heldKey);
+      }
+    }
+    heldKeys.set(key, direction);
     if (keyboardFrame !== undefined) return;
 
     // Give a quick tap a step even when it ends before the next frame.
@@ -414,13 +424,13 @@ function initializeViewer() {
     lastKeyboardFrame = performance.now();
     keyboardFrame = requestAnimationFrame(animateKeyboard);
   });
-  canvas.addEventListener("keyup", (event) => {
+  // Capture releases even when they are delivered to an element other than the canvas.
+  window.addEventListener("keyup", (event) => {
     shiftHeld = event.shiftKey;
-    const direction = keyboardDirections.get(event.key);
-    if (direction && heldDirections.delete(direction) && heldDirections.size === 0) {
+    if (heldKeys.delete(event.code || event.key) && heldKeys.size === 0) {
       stopKeyboardNavigation();
     }
-  });
+  }, { capture: true });
   canvas.addEventListener("blur", stopKeyboardNavigation);
   window.addEventListener("blur", stopKeyboardNavigation);
   document.addEventListener("visibilitychange", () => {
