@@ -84,6 +84,7 @@ function initializeViewer() {
   controls.cursorStyle = "grab";
   controls.minDistance = 1;
   controls.maxDistance = 8_000;
+  const defaultPanSpeed = controls.panSpeed;
 
   const loader = new GLTFLoader();
   const bounds = new Box3();
@@ -126,6 +127,11 @@ function initializeViewer() {
     return raycaster.intersectObject(track)[0];
   }
 
+  function clearDragAnchor() {
+    dragPivot = undefined;
+    controls.panSpeed = defaultPanSpeed;
+  }
+
   function resize() {
     const { clientWidth: width, clientHeight: height } = viewport;
     if (!width || !height) return;
@@ -140,7 +146,7 @@ function initializeViewer() {
 
   function resetStart() {
     if (!startCamera) return;
-    dragPivot = undefined;
+    clearDragAnchor();
     wheelFocus = undefined;
     overhead = false;
     scene.background = sky;
@@ -158,7 +164,7 @@ function initializeViewer() {
 
   function resetOverhead() {
     if (!track) return;
-    dragPivot = undefined;
+    clearDragAnchor();
     wheelFocus = undefined;
     overhead = true;
     scene.background = backdrop;
@@ -239,7 +245,7 @@ function initializeViewer() {
     collisionToggle.checked = false;
     controls.enabled = false;
     stopKeyboardNavigation();
-    dragPivot = undefined;
+    clearDragAnchor();
     wheelFocus = undefined;
     collision?.dispose();
     collision = undefined;
@@ -300,12 +306,19 @@ function initializeViewer() {
 
   canvas.addEventListener("pointerdown", (event) => {
     canvas.focus({ preventScroll: true });
-    if (!controls.enabled || !controls.enableRotate || !event.isPrimary
-      || event.button !== 0 || event.pointerType === "touch"
+    if (!controls.enabled || !event.isPrimary || event.pointerType === "touch"
       || event.ctrlKey || event.metaKey || event.shiftKey) return;
 
-    dragPivot = pickTrackPoint(event.clientX, event.clientY)?.point;
-    dragOrientation.copy(camera.quaternion);
+    if (event.button === 2 && controls.enablePan) {
+      const hit = pickTrackPoint(event.clientX, event.clientY);
+      // OrbitControls scales pan by target distance. Use the grabbed point's forward depth instead.
+      controls.panSpeed = hit
+        ? -cameraOffset.copy(hit.point).applyMatrix4(camera.matrixWorldInverse).z / controls.getDistance()
+        : defaultPanSpeed;
+    } else if (event.button === 0 && controls.enableRotate) {
+      dragPivot = pickTrackPoint(event.clientX, event.clientY)?.point;
+      dragOrientation.copy(camera.quaternion);
+    }
   });
   controls.addEventListener("change", () => {
     if (dragPivot) {
@@ -326,7 +339,7 @@ function initializeViewer() {
   });
   controls.addEventListener("end", () => {
     interacting = false;
-    dragPivot = undefined;
+    clearDragAnchor();
   });
   canvas.addEventListener("wheel", (event) => {
     if (!controls.enabled || !controls.enableZoom || interacting || event.ctrlKey) return;
