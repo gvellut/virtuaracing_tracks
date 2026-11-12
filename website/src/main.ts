@@ -30,9 +30,11 @@ const WHEEL_FOCUS_PAUSE_MS = 250;
 // Match OrbitControls' conversions for pixel, line, and page wheel deltas.
 const WHEEL_DELTA_PIXELS = [1, 16, 100];
 
-const KEYBOARD_TURN_ANGLE = Math.PI / 36;
-const KEYBOARD_MOVE_FRACTION = 0.04;
+const KEYBOARD_TURN_RATE = 150 * Math.PI / 180;
+const KEYBOARD_MOVE_RATE = 1.2;
 const KEYBOARD_FAST_MOVE_MULTIPLIER = 2;
+const KEYBOARD_TAP_SECONDS = 1 / 60;
+const KEYBOARD_MAX_FRAME_SECONDS = 0.05;
 
 type WheelFocus = {
   x: number;
@@ -90,6 +92,11 @@ function initializeViewer() {
   const pointer = new Vector2();
   const dragOrientation = new Quaternion();
   const dragRotation = new Quaternion();
+  const heldDirections = new Set<Vector3>();
+  const keyboardMovement = new Vector3();
+  let keyboardFrame: number | undefined;
+  let lastKeyboardFrame = 0;
+  let shiftHeld = false;
   let dragPivot: Vector3 | undefined;
   let wheelFocus: WheelFocus | undefined;
   let interacting = false;
@@ -170,6 +177,54 @@ function initializeViewer() {
     render();
   }
 
+  function stopKeyboardNavigation() {
+    heldDirections.clear();
+    if (keyboardFrame !== undefined) cancelAnimationFrame(keyboardFrame);
+    keyboardFrame = undefined;
+  }
+
+  function moveWithKeyboard(seconds: number) {
+    keyboardMovement.set(0, 0, 0);
+    for (const direction of heldDirections) keyboardMovement.add(direction);
+    const angle = shiftHeld ? 0 : -keyboardMovement.x * KEYBOARD_TURN_RATE * seconds;
+    if (!shiftHeld) keyboardMovement.x = 0;
+    if (angle === 0 && keyboardMovement.lengthSq() === 0) return;
+
+    overhead = false;
+    wheelFocus = undefined;
+    keyboardMovement.clampLength(0, 1);
+    if (shiftHeld) {
+      keyboardMovement.y *= KEYBOARD_FAST_MOVE_MULTIPLIER;
+      keyboardMovement.z *= KEYBOARD_FAST_MOVE_MULTIPLIER;
+    }
+    keyboardMovement.applyQuaternion(camera.quaternion);
+    if (angle !== 0) {
+      // Swing the orbit target around the camera to turn in place at the current pitch.
+      cameraOffset.subVectors(controls.target, camera.position).applyAxisAngle(camera.up, angle);
+      controls.target.copy(camera.position).add(cameraOffset);
+      // Use the midpoint heading when a turn and a translation share a frame.
+      keyboardMovement.applyAxisAngle(camera.up, angle / 2);
+      if (dragPivot) {
+        // Keep the active drag from applying the keyboard turn around the picked point.
+        dragOrientation.premultiply(dragRotation.setFromAxisAngle(camera.up, angle));
+      }
+    }
+
+    keyboardMovement.multiplyScalar(controls.getDistance() * KEYBOARD_MOVE_RATE * seconds);
+    // Move the orbit target with the camera to preserve the viewing angle and distance.
+    camera.position.add(keyboardMovement);
+    controls.target.add(keyboardMovement);
+    controls.update();
+  }
+
+  function animateKeyboard(now: number) {
+    // Limit the step after a stalled frame so the camera cannot jump far ahead.
+    const seconds = Math.min((now - lastKeyboardFrame) / 1000, KEYBOARD_MAX_FRAME_SECONDS);
+    lastKeyboardFrame = now;
+    keyboardFrame = requestAnimationFrame(animateKeyboard);
+    if (seconds > 0) moveWithKeyboard(seconds);
+  }
+
   async function loadTrack(input: HTMLInputElement) {
     request?.abort();
     const current = new AbortController();
@@ -183,6 +238,7 @@ function initializeViewer() {
     collisionToggle.disabled = true;
     collisionToggle.checked = false;
     controls.enabled = false;
+    stopKeyboardNavigation();
     dragPivot = undefined;
     wheelFocus = undefined;
     collision?.dispose();
@@ -326,30 +382,36 @@ function initializeViewer() {
     controls.update();
   }, { capture: true, passive: false });
   canvas.addEventListener("keydown", (event) => {
+    shiftHeld = event.shiftKey;
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      stopKeyboardNavigation();
+      return;
+    }
+
     const direction = keyboardDirections.get(event.key);
-    if (!direction || !controls.enabled || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!direction || !controls.enabled) return;
 
     event.preventDefault();
-    overhead = false;
-    wheelFocus = undefined;
-    if (direction.x !== 0 && !event.shiftKey) {
-      const angle = -direction.x * KEYBOARD_TURN_ANGLE;
-      // Swing the orbit target around the camera to turn in place at the current pitch.
-      cameraOffset.subVectors(controls.target, camera.position).applyAxisAngle(camera.up, angle);
-      controls.target.copy(camera.position).add(cameraOffset);
-      if (dragPivot) {
-        // Keep the active drag from applying the keyboard turn around the picked point.
-        dragOrientation.premultiply(dragRotation.setFromAxisAngle(camera.up, angle));
-      }
-    } else {
-      const speedMultiplier = event.shiftKey && direction.x === 0 ? KEYBOARD_FAST_MOVE_MULTIPLIER : 1;
-      cameraOffset.copy(direction).applyQuaternion(camera.quaternion)
-        .multiplyScalar(controls.getDistance() * KEYBOARD_MOVE_FRACTION * speedMultiplier);
-      // Move the orbit target with the camera to preserve the viewing angle and distance.
-      camera.position.add(cameraOffset);
-      controls.target.add(cameraOffset);
+    if (event.repeat) return;
+    heldDirections.add(direction);
+    if (keyboardFrame !== undefined) return;
+
+    // Give a quick tap a step even when it ends before the next frame.
+    moveWithKeyboard(KEYBOARD_TAP_SECONDS);
+    lastKeyboardFrame = performance.now();
+    keyboardFrame = requestAnimationFrame(animateKeyboard);
+  });
+  canvas.addEventListener("keyup", (event) => {
+    shiftHeld = event.shiftKey;
+    const direction = keyboardDirections.get(event.key);
+    if (direction && heldDirections.delete(direction) && heldDirections.size === 0) {
+      stopKeyboardNavigation();
     }
-    controls.update();
+  });
+  canvas.addEventListener("blur", stopKeyboardNavigation);
+  window.addEventListener("blur", stopKeyboardNavigation);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopKeyboardNavigation();
   });
   startButton.addEventListener("click", resetStart);
   overheadButton.addEventListener("click", resetOverhead);
