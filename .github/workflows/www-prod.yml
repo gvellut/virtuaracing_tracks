@@ -42,6 +42,6 @@ jobs:
           version="v$(date -u +'%Y%m%d-%H%M%S')-${GITHUB_SHA::7}"
           archive="$RUNNER_TEMP/virtuaracing-tracks-$version.zip"
           zip -r "$archive" .
-          gh release create "www-prod-$version" "$archive" \
+          gh release create "vr-tracks-www-prod-$version" "$archive" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "WWW prod $version"
+            --title "VirtuaRacing Tracks wwww prod $version"
