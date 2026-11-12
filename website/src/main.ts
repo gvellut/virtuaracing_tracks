@@ -30,6 +30,10 @@ const WHEEL_FOCUS_PAUSE_MS = 250;
 // Match OrbitControls' conversions for pixel, line, and page wheel deltas.
 const WHEEL_DELTA_PIXELS = [1, 16, 100];
 
+const KEYBOARD_TURN_ANGLE = Math.PI / 36;
+const KEYBOARD_MOVE_FRACTION = 0.04;
+const KEYBOARD_FAST_MOVE_MULTIPLIER = 2;
+
 type WheelFocus = {
   x: number;
   y: number;
@@ -328,11 +332,23 @@ function initializeViewer() {
     event.preventDefault();
     overhead = false;
     wheelFocus = undefined;
-    cameraOffset.copy(direction).applyQuaternion(camera.quaternion)
-      .multiplyScalar(controls.getDistance() * 0.04);
-    // Move the orbit target with the camera to preserve the viewing angle and distance.
-    camera.position.add(cameraOffset);
-    controls.target.add(cameraOffset);
+    if (direction.x !== 0 && !event.shiftKey) {
+      const angle = -direction.x * KEYBOARD_TURN_ANGLE;
+      // Swing the orbit target around the camera to turn in place at the current pitch.
+      cameraOffset.subVectors(controls.target, camera.position).applyAxisAngle(camera.up, angle);
+      controls.target.copy(camera.position).add(cameraOffset);
+      if (dragPivot) {
+        // Keep the active drag from applying the keyboard turn around the picked point.
+        dragOrientation.premultiply(dragRotation.setFromAxisAngle(camera.up, angle));
+      }
+    } else {
+      const speedMultiplier = event.shiftKey && direction.x === 0 ? KEYBOARD_FAST_MOVE_MULTIPLIER : 1;
+      cameraOffset.copy(direction).applyQuaternion(camera.quaternion)
+        .multiplyScalar(controls.getDistance() * KEYBOARD_MOVE_FRACTION * speedMultiplier);
+      // Move the orbit target with the camera to preserve the viewing angle and distance.
+      camera.position.add(cameraOffset);
+      controls.target.add(cameraOffset);
+    }
     controls.update();
   });
   startButton.addEventListener("click", resetStart);
