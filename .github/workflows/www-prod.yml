@@ -1,0 +1,47 @@
+name: Build WWW prod release
+
+on:
+  push:
+    tags:
+      - 'prod*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-prod
+  cancel-in-progress: false
+
+jobs:
+  build-and-release-prod:
+    runs-on: ubuntu-24.04
+    environment: prod
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build WWW
+        uses: ./.github/actions/www-build
+        with:
+          r2-endpoint-url: ${{ vars.R2_ENDPOINT_URL }}
+          r2-bucket: ${{ vars.R2_BUCKET }}
+          r2-rom-key: ${{ vars.R2_ROM_KEY }}
+          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+      - name: Publish the static viewer as a GitHub Release
+        shell: bash
+        working-directory: website/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(date -u +'%Y%m%d-%H%M%S')-${GITHUB_SHA::7}"
+          archive="$RUNNER_TEMP/virtuaracing-tracks-$version.zip"
+          zip -r "$archive" .
+          gh release create "www-prod-$version" "$archive" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "WWW prod $version"

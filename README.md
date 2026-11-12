@@ -31,6 +31,25 @@ Add `--bake-markings` to build lane paint, tire marks, and coplanar lettering in
 
 `npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
 
+## GitHub releases and staging
+
+- **Build WWW prod release** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment and attaches a ZIP of `website/dist` to a GitHub Release with a generated `www-prod-v…` tag.
+- **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves `website/dist` at the root of the named Cloudflare Worker Preview `staging`. GitHub displays the URL on the environment deployment.
+
+In the repository's **Settings → Environments**, create `prod` and `staging` and configure these values in each. Upload the raw European `.md` image to the configured private bucket. Generate S3 credentials with **Object Read only** permission for that bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
+
+| Name | GitHub setting | Value |
+| --- | --- | --- |
+| `R2_ENDPOINT_URL` | Variable | The bucket's S3 API endpoint, for example `https://<account-id>.r2.cloudflarestorage.com`. |
+| `R2_BUCKET` | Variable | The private R2 bucket name. |
+| `R2_ROM_KEY` | Variable | The full object key, for example `roms/Virtua Racing (Europe).md`. |
+| `R2_ACCESS_KEY_ID` | Secret | The R2 S3 Access Key ID. |
+| `R2_SECRET_ACCESS_KEY` | Secret | The R2 S3 Secret Access Key. |
+
+For `staging`, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The Cloudflare API token needs **Workers Scripts: Edit** on the deployment account. Enable the account's `workers.dev` subdomain. The Worker name is set in `staging/wrangler.jsonc`. [Cloudflare Worker Preview setup](https://developers.cloudflare.com/workers/previews/get-started/)
+
+Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three GLBs with baked markings and collision data. The release and the Preview publish the built site from `website/dist`.
+
 ## Export audio and standalone models
 
 The uv project also provides `virtuaracing extract-audio` and `virtuaracing extract-models`. Both take `--rom` and `--output-dir`.

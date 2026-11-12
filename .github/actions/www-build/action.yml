@@ -1,0 +1,80 @@
+name: WWW Build
+description: Generate the track GLBs from a private R2 object and build the static viewer
+
+inputs:
+  r2-endpoint-url:
+    description: R2 S3 API endpoint URL
+    required: true
+  r2-bucket:
+    description: Private R2 bucket containing the ROM
+    required: true
+  r2-rom-key:
+    description: Object key of the raw European ROM
+    required: true
+  r2-access-key-id:
+    description: R2 S3 Access Key ID
+    required: true
+  r2-secret-access-key:
+    description: R2 S3 Secret Access Key
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10
+      with:
+        version: "0.13.7"
+
+    - name: Install extractor dependencies
+      shell: bash
+      working-directory: scripts
+      run: uv sync --locked
+
+    - name: Download ROM from R2
+      shell: bash
+      env:
+        R2_ENDPOINT_URL: ${{ inputs.r2-endpoint-url }}
+        R2_BUCKET: ${{ inputs.r2-bucket }}
+        R2_ROM_KEY: ${{ inputs.r2-rom-key }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-access-key }}
+      run: |
+        : "${R2_ENDPOINT_URL:?Set the R2_ENDPOINT_URL environment variable}"
+        : "${R2_BUCKET:?Set the R2_BUCKET environment variable}"
+        : "${R2_ROM_KEY:?Set the R2_ROM_KEY environment variable}"
+        : "${AWS_ACCESS_KEY_ID:?Set the R2_ACCESS_KEY_ID environment secret}"
+        : "${AWS_SECRET_ACCESS_KEY:?Set the R2_SECRET_ACCESS_KEY environment secret}"
+        umask 077
+        aws s3api get-object --no-cli-pager --region auto \
+          --endpoint-url="$R2_ENDPOINT_URL" --bucket="$R2_BUCKET" \
+          --key="$R2_ROM_KEY" "$RUNNER_TEMP/virtuaracing-rom.md" >/dev/null
+
+    - name: Generate circuit GLBs
+      shell: bash
+      working-directory: scripts
+      run: |
+        rom_path="$RUNNER_TEMP/virtuaracing-rom.md"
+        trap 'rm -f -- "$rom_path"' EXIT
+        uv run --no-sync virtuaracing extract \
+          --rom "$rom_path" --output-dir ../website/public/tracks \
+          --bake-markings --embed-collision
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: "26"
+        package-manager-cache: false
+
+    - name: Build and check the static viewer
+      shell: bash
+      working-directory: website
+      run: |
+        npm ci
+        npm run build
+        for track in beginner medium expert; do
+          if [[ ! -s "dist/tracks/$track.glb" ]]; then
+            echo "::error::Missing generated track in the website build: $track.glb"
+            exit 1
+          fi
+        done
