@@ -36,7 +36,7 @@ def cli() -> None:
 @click.option(
     "--bake-markings",
     is_flag=True,
-    help="Bake road markings into the track mesh as vertex colors.",
+    help="Bake road paint, tire marks, and coplanar lettering as vertex colors.",
 )
 def extract(
     rom: Path, output_dir: Path, embed_collision: bool, bake_markings: bool
@@ -49,7 +49,7 @@ def extract(
             faces = read_faces(data, track, lift_markings=not bake_markings)
             marking_count = 0
             if bake_markings:
-                faces, marking_count = bake_track_markings(faces)
+                faces, marking_count = bake_track_markings(track, faces)
             model = make_glb(
                 track,
                 faces,

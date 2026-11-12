@@ -27,7 +27,7 @@ Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to or
 
 Add `--embed-collision` to the extract command to include the collision grids and enable **Blocked areas**. The toggle tints visible geometry red wherever its X/Z position lies in a blocked cell.
 
-Add `--bake-markings` to build the road markings into the road mesh as vertex colors. This follows the road across slopes and seams and removes the overlapping paint polygons that can flicker or clip into the road. The flag can be combined with `--embed-collision`.
+Add `--bake-markings` to build lane paint, tire marks, and coplanar lettering into their underlying surfaces as vertex colors. Road markings follow the road across slopes and seams. The flag can be combined with `--embed-collision`.
 
 `npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
 
@@ -76,7 +76,7 @@ The game's 68000 table at `0x0221FC` holds the three segment-table addresses in 
 
 The two nibbles of the high header byte select colors from the first 16 Genesis CRAM entries of each course's palette. The palette pointers are at `0x0248FC`. The GLB blends the two colors for an unlit surface. The default export slightly lifts road markings to approximate their draw order and shares 16-bit positions and indices across faces with matching vertex colors.
 
-With `--bake-markings`, layer-5 markings are clipped to the layer-4 road triangles and take their height from the road surface. Where paint faces overlap within the same layer, the later ROM face offset wins. Baked GLBs store fractional positions as 32-bit floats and remain texture-free.
+The low three bits of the face flags select an SVP depth calculation. With `--bake-markings`, the exporter clips mode-5 lane paint to nearby mode-4 road faces. A small mode-4 face can also become a road marking when larger road faces cover its footprint and the SVP depth calculation puts it in front. The same sort calculation helps identify mode-1 artwork contained by a coplanar mode-2 surface, including lettering on either side of a board. The resulting GLBs store fractional positions as 32-bit floats and remain texture-free.
 
 Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. For **Race start**, the viewer uses the captured position and heading with a level pitch, a 48° vertical field of view, and a plain sky backdrop.
 

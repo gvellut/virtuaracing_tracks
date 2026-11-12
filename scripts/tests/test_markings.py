@@ -3,8 +3,8 @@ from fractions import Fraction
 from pathlib import Path
 from unittest import TestCase, skipUnless
 
-from virtuaracing.glb import normal
-from virtuaracing.markings import bake_track_markings
+from virtuaracing.glb import normal, triangulate
+from virtuaracing.markings import bake_track_markings, draw_priority
 from virtuaracing.rom import TRACKS, Face, load_rom, read_faces
 
 ROAD = (20, 20, 20)
@@ -31,18 +31,23 @@ def front_areas(faces):
     return areas
 
 
-def covering_faces(faces, x, z):
+def covering_faces(faces, u, v, *, axis=1, side=1):
     hits = []
+    first, second = [i for i in range(3) if i != axis]
     for face in faces:
-        if len(face.vertices) != 3 or normal(*face.vertices)[1] <= 0:
-            continue
-        a, b, c = face.vertices
-        # Use an interior sample so an ordinary shared edge is never counted twice.
-        if all(
-            (q[0] - p[0]) * (z - p[2]) < (q[2] - p[2]) * (x - p[0])
-            for p, q in ((a, b), (b, c), (c, a))
-        ):
-            hits.append(face)
+        for corners in triangulate(face.vertices):
+            a, b, c = [face.vertices[i] for i in corners]
+            component = normal(a, b, c)[axis]
+            if not component or (not face.double_sided and component * side < 0):
+                continue
+            # Use an interior sample so an ordinary shared edge is never counted twice.
+            cross = [
+                (q[first] - p[first]) * (v - p[second])
+                - (q[second] - p[second]) * (u - p[first])
+                for p, q in ((a, b), (b, c), (c, a))
+            ]
+            if all(value > 0 for value in cross) or all(value < 0 for value in cross):
+                hits.append(face)
     return hits
 
 
@@ -51,7 +56,7 @@ class MarkingBakeTests(TestCase):
         flat = quad(0, 10, 0, 10, lambda x: 0, ROAD, 4, 0)
         slope = quad(10, 20, 0, 10, lambda x: x - 10, ROAD, 4, 1)
         marking = quad(3, 17, 2, 7, lambda x: -3, WHITE, 5, 2)
-        faces, count = bake_track_markings([flat, slope, marking])
+        faces, count = bake_track_markings(TRACKS[0], [flat, slope, marking])
 
         self.assertEqual(count, 1)
         self.assertEqual(front_areas(faces), {ROAD: 130, WHITE: 70})
@@ -71,7 +76,7 @@ class MarkingBakeTests(TestCase):
         road = quad(0, 16, 0, 10, lambda x: 4, ROAD, 4, 999, double_sided=True)
         early = quad(2, 10, 2, 8, lambda x: 5, WHITE, 5, 10)
         late = quad(6, 14, 2, 8, lambda x: 1, YELLOW, 5, 11)
-        faces, count = bake_track_markings([late, early, road])
+        faces, count = bake_track_markings(TRACKS[0], [late, early, road])
 
         self.assertEqual(count, 2)
         self.assertEqual(front_areas(faces), {ROAD: 88, WHITE: 24, YELLOW: 48})
@@ -85,7 +90,9 @@ class MarkingBakeTests(TestCase):
         duplicate = quad(0, 16, 0, 10, lambda x: 4, ROAD, 4, 2)
         remote = quad(0, 16, 0, 10, lambda x: 100, ROAD, 4, 3)
         marking = quad(1, 15, 1, 9, lambda x: 1, YELLOW, 5, 4)
-        faces, count = bake_track_markings([low, high, duplicate, remote, marking])
+        faces, count = bake_track_markings(
+            TRACKS[0], [low, high, duplicate, remote, marking]
+        )
 
         self.assertEqual(count, 1)
         hits = covering_faces(faces, Fraction(31, 5), Fraction(13, 4))
@@ -99,7 +106,7 @@ class MarkingBakeTests(TestCase):
         road = quad(0, 200, 0, 10, lambda x: 2, ROAD, 4, 0)
         marking = quad(-1, 150, 2, 8, lambda x: 0, WHITE, 5, 1)
         unmatched = quad(199, 201, 0, 10, lambda x: 0, YELLOW, 5, 2)
-        faces, count = bake_track_markings([road, marking, unmatched])
+        faces, count = bake_track_markings(TRACKS[0], [road, marking, unmatched])
 
         self.assertEqual(count, 1)
         self.assertEqual(
@@ -111,16 +118,70 @@ class MarkingBakeTests(TestCase):
             [[(x, 2, z) for x, _, z in unmatched.vertices]],
         )
 
-    @skipUnless(ROM_PATH.is_file(), "Requires the local European ROM")
-    def test_beginner_yellow_marking_replaces_the_road_surface(self):
-        rom = load_rom(ROM_PATH)
-        faces, count = bake_track_markings(
-            read_faces(rom, TRACKS[0], lift_markings=False)
+    def test_coplanar_overlay_uses_the_correct_side_of_a_rotated_panel(self):
+        board = Face(
+            [(3, 0, 0), (3, 200, 0), (3, 200, 100), (3, 0, 100)], WHITE, True, 2, 20
         )
-        self.assertEqual(count, 866)
+        symbol = Face(
+            [(3, 30, 20), (3, 30, 70), (3, 90, 70), (3, 90, 20)], ROAD, False, 1, 10
+        )
+        faces, count = bake_track_markings(TRACKS[0], [board, symbol])
+        self.assertEqual(count, 1)
+        for side, expected in ((1, WHITE), (-1, ROAD)):
+            hits = covering_faces(faces, 51, 41, axis=0, side=side)
+            self.assertEqual([face.color for face in hits], [expected])
 
-        hits = covering_faces(faces, Fraction(-65251, 10), Fraction(154207, 10))
-        at_road_height = [
-            face for face in hits if {vertex[1] for vertex in face.vertices} == {321}
+    def test_smaller_same_mode_face_bakes_without_track_or_color_rules(self):
+        road = quad(0, 120, 0, 200, lambda x: 6, ROAD, 4, 10)
+        marking = quad(13, 15, 40, 140, lambda x: 5, YELLOW, 4, 11)
+        faces, count = bake_track_markings(TRACKS[0], [road, marking])
+        self.assertEqual(count, 1)
+        self.assertEqual(front_areas(faces), {ROAD: 23800, YELLOW: 200})
+        self.assertTrue(all(y == 6 for face in faces for _, y, _ in face.vertices))
+
+    @skipUnless(ROM_PATH.is_file(), "Requires the local European ROM")
+    def test_reported_rom_overlaps_leave_one_visible_surface(self):
+        rom = load_rom(ROM_PATH)
+        samples = [
+            (
+                TRACKS[0],
+                866,
+                1,
+                321,
+                Fraction(-65251, 10),
+                Fraction(154207, 10),
+                YELLOW,
+            ),
+            (
+                TRACKS[1],
+                953,
+                2,
+                0,
+                Fraction(-659167, 100),
+                Fraction(134233, 100),
+                (73, 0, 0),
+            ),
+            (TRACKS[2], 1230, 1, 118, Fraction(-1023033, 100), 3885, (5, 5, 5)),
         ]
-        self.assertEqual([face.color for face in at_road_height], [YELLOW])
+        for track, expected_count, axis, plane, u, v, color in samples:
+            with self.subTest(track=track.name):
+                source = read_faces(rom, track, lift_markings=False)
+                faces, count = bake_track_markings(track, source)
+                self.assertEqual(count, expected_count)
+                hits = covering_faces(faces, u, v, axis=axis)
+                self.assertEqual(
+                    [
+                        f.color
+                        for f in hits
+                        if all(vertex[axis] == plane for vertex in f.vertices)
+                    ],
+                    [color],
+                )
+                if track.name == "expert":
+                    by_offset = {f.rom_offset: f for f in source}
+                    self.assertEqual(
+                        draw_priority(track, by_offset[0x164638])[0], -(0xE54 // 4)
+                    )
+                    self.assertEqual(
+                        draw_priority(track, by_offset[0x1649A0])[0], -(0xD98 // 4)
+                    )

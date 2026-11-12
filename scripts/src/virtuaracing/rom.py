@@ -4,7 +4,7 @@ from math import atan2
 from pathlib import Path
 from struct import Struct
 
-from attrs import define
+from attrs import define, evolve
 
 EUROPE_SHA256 = "4239e75eb42db439eb68e5a3ced67679598192898db08ca2402d0607621aa891"
 ROM_UNITS_PER_GLTF_UNIT = 32
@@ -14,8 +14,8 @@ POINTER = Struct(">I")
 VERTEX = Struct(">hhh")
 TRIANGLE = 0x10
 CULL_BACK_FACE = 0x40
-DRAW_LAYER_MASK = 0x0F
-ROAD_MARKING_LAYER = 5
+SORT_MODE_MASK = 0x07
+LANE_PAINT_MODE = 5
 MARKING_LIFT = 2
 
 type Position = tuple[int, int, int]
@@ -79,7 +79,7 @@ class Face:
     vertices: list[MeshPosition]
     color: Color
     double_sided: bool
-    draw_layer: int = 0
+    sort_mode: int = 0
     rom_offset: int = 0
 
 
@@ -139,7 +139,7 @@ def read_polygon_block(
                 vertices,
                 (red, green, blue),
                 not flags & CULL_BACK_FACE,
-                flags & DRAW_LAYER_MASK,
+                flags & SORT_MODE_MASK,
                 rom_offset,
             )
         )
@@ -147,16 +147,12 @@ def read_polygon_block(
 
 
 def lift_marking(face: Face) -> Face:
-    if face.draw_layer != ROAD_MARKING_LAYER:
+    if face.sort_mode != LANE_PAINT_MODE:
         return face
     # The SVP draws lane paint over the road even when they share a plane.
     # A small lift approximates that ordering in a depth-buffered viewer.
-    return Face(
-        [(x, y + MARKING_LIFT, z) for x, y, z in face.vertices],
-        face.color,
-        face.double_sided,
-        face.draw_layer,
-        face.rom_offset,
+    return evolve(
+        face, vertices=[(x, y + MARKING_LIFT, z) for x, y, z in face.vertices]
     )
 
 
