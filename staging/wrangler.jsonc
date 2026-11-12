@@ -5,6 +5,7 @@
   "preview_urls": true,
   "previews": {},
   "assets": {
-    "directory": "../website/dist"
+    "directory": "./dist",
+    "html_handling": "force-trailing-slash"
   }
 }

@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: staging
-      url: ${{ steps.preview.outputs.preview-url }}
+      url: ${{ steps.preview.outputs.preview-url && format('{0}/games/virtuaracing-tracks/', steps.preview.outputs.preview-url) }}
 
     steps:
       - name: Checkout
@@ -28,14 +28,19 @@ jobs:
 
       - name: Build WWW
         uses: ./.github/actions/www-build
-        env:
-          SITE_BASE_PATH: /
         with:
           r2-endpoint-url: ${{ vars.R2_ENDPOINT_URL }}
           r2-bucket: ${{ vars.R2_BUCKET }}
           r2-rom-key: ${{ vars.R2_ROM_KEY }}
           r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+      - name: Prepare staging assets
+        shell: bash
+        run: |
+          staging_site_dir="staging/dist/games/virtuaracing-tracks"
+          mkdir -p "$staging_site_dir"
+          cp -a website/dist/. "$staging_site_dir/"
 
       - name: Deploy to Cloudflare Workers
         id: preview
