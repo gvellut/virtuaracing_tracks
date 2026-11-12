@@ -4,5 +4,4 @@ __pycache__/
 /website/node_modules/
 /website/dist/
 /website/public/tracks/
-/staging/dist/
 *.glb
