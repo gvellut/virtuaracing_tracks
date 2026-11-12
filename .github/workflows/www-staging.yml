@@ -28,6 +28,8 @@ jobs:
 
       - name: Build WWW
         uses: ./.github/actions/www-build
+        env:
+          SITE_BASE_PATH: /
         with:
           r2-endpoint-url: ${{ vars.R2_ENDPOINT_URL }}
           r2-bucket: ${{ vars.R2_BUCKET }}

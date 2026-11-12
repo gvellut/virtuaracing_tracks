@@ -29,11 +29,11 @@ Add `--embed-collision` to the extract command to include the collision grids an
 
 Add `--bake-markings` to build lane paint, tire marks, and coplanar lettering into their underlying surfaces as vertex colors. Road markings follow the road across slopes and seams. The flag can be combined with `--embed-collision`.
 
-`npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
+`npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. The default build uses `/games/virtuaracing-tracks/` as its asset base. Both uv and npm use a seven-day dependency cooldown.
 
 ## GitHub releases and staging
 
-- **Build WWW prod release** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment and attaches a ZIP of `website/dist` to a GitHub Release with a generated `www-prod-v…` tag.
+- **Build WWW prod release** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment and attaches a ZIP of `website/dist` to a GitHub Release with a generated `vr-tracks-www-prod-v…` tag. Serve the extracted ZIP contents at `/games/virtuaracing-tracks/`.
 - **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves `website/dist` at the root of the named Cloudflare Worker Preview `staging`. GitHub displays the URL on the environment deployment.
 
 In the repository's **Settings → Environments**, create `prod` and `staging` and configure these values in each. Upload the raw European `.md` image to the configured private bucket. Generate S3 credentials with **Object Read only** permission for that bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
