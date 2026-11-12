@@ -1,3 +1,4 @@
+from fractions import Fraction
 from hashlib import sha256
 from math import atan2
 from pathlib import Path
@@ -15,8 +16,11 @@ TRIANGLE = 0x10
 CULL_BACK_FACE = 0x40
 DRAW_LAYER_MASK = 0x0F
 ROAD_MARKING_LAYER = 5
+MARKING_LIFT = 2
 
 type Position = tuple[int, int, int]
+type MeshCoordinate = float | Fraction
+type MeshPosition = tuple[MeshCoordinate, MeshCoordinate, MeshCoordinate]
 type Color = tuple[int, int, int]
 type Palette = list[tuple[float, float, float]]
 
@@ -72,9 +76,11 @@ TRACKS = [
 
 @define(frozen=True)
 class Face:
-    vertices: list[Position]
+    vertices: list[MeshPosition]
     color: Color
     double_sided: bool
+    draw_layer: int = 0
+    rom_offset: int = 0
 
 
 def load_rom(path: Path) -> bytes:
@@ -108,24 +114,19 @@ def read_palette(rom: bytes, offset: int) -> Palette:
 
 
 def read_polygon_block(
-    rom: bytes, start: int, palette: Palette, *, lift_markings: bool = False
+    rom: bytes, start: int, palette: Palette
 ) -> tuple[list[Face], int]:
     (last_face,) = WORD.unpack_from(rom, start)
     offset = start + WORD.size
     faces = []
     for _ in range(last_face + 1):
+        rom_offset = offset
         colors, flags = rom[offset : offset + 2]
         offset += 2
         vertex_count = 3 if flags & TRIANGLE else 4
-        # SVP draws lane paint over the road even when they share a plane.
-        # A small lift preserves that ordering in a depth-buffered viewer.
-        lift = (
-            2 if lift_markings and flags & DRAW_LAYER_MASK == ROAD_MARKING_LAYER else 0
-        )
         vertices = []
         for _ in range(vertex_count):
-            x, y, z = VERTEX.unpack_from(rom, offset)
-            vertices.append(to_gltf_axes((x, y + lift, z)))
+            vertices.append(to_gltf_axes(VERTEX.unpack_from(rom, offset)))
             offset += VERTEX.size
         first_color = palette[colors >> 4]
         second_color = palette[colors & 15]
@@ -133,11 +134,33 @@ def read_polygon_block(
             round((first + second) * 127.5)
             for first, second in zip(first_color, second_color)
         )
-        faces.append(Face(vertices, (red, green, blue), not flags & CULL_BACK_FACE))
+        faces.append(
+            Face(
+                vertices,
+                (red, green, blue),
+                not flags & CULL_BACK_FACE,
+                flags & DRAW_LAYER_MASK,
+                rom_offset,
+            )
+        )
     return faces, offset
 
 
-def read_faces(rom: bytes, track: Track) -> list[Face]:
+def lift_marking(face: Face) -> Face:
+    if face.draw_layer != ROAD_MARKING_LAYER:
+        return face
+    # The SVP draws lane paint over the road even when they share a plane.
+    # A small lift approximates that ordering in a depth-buffered viewer.
+    return Face(
+        [(x, y + MARKING_LIFT, z) for x, y, z in face.vertices],
+        face.color,
+        face.double_sided,
+        face.draw_layer,
+        face.rom_offset,
+    )
+
+
+def read_faces(rom: bytes, track: Track, *, lift_markings: bool = True) -> list[Face]:
     palette = read_palette(rom, track.palette)
     (first_segment,) = POINTER.unpack_from(rom, track.pointer_table)
     segments = [
@@ -148,9 +171,9 @@ def read_faces(rom: bytes, track: Track) -> list[Face]:
     faces = []
 
     for start, end in zip(segments, ends, strict=True):
-        segment, offset = read_polygon_block(rom, start, palette, lift_markings=True)
+        segment, offset = read_polygon_block(rom, start, palette)
         if offset != end:
             raise ValueError(f"Invalid {track.name} segment length at 0x{start:06X}.")
         faces.extend(segment)
 
-    return faces
+    return [lift_marking(face) for face in faces] if lift_markings else faces

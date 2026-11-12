@@ -27,6 +27,8 @@ Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to or
 
 Add `--embed-collision` to the extract command to include the collision grids and enable **Blocked areas**. The toggle tints visible geometry red wherever its X/Z position lies in a blocked cell.
 
+Add `--bake-markings` to build the road markings into the road mesh as vertex colors. This follows the road across slopes and seams and removes the overlapping paint polygons that can flicker or clip into the road. The flag can be combined with `--embed-collision`.
+
 `npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. Both uv and npm use a seven-day dependency cooldown.
 
 ## Export audio and standalone models
@@ -72,7 +74,9 @@ The renderer applies the sequencer's writes to the YM2612 and feeds decoded drum
 
 The game's 68000 table at `0x0221FC` holds the three segment-table addresses in SVP word units. Each segment table contains big-endian 32-bit ROM offsets and ends at its first segment. A segment starts with a 16-bit face count minus one, followed by a two-byte header and three or four signed 16-bit XYZ triples per face. Positions are absolute. The low header byte uses `0x10` for triangles, `0x20` for the dithering pattern and `0x40` for backface culling.
 
-The two nibbles of the high header byte select colors from the first 16 Genesis CRAM entries of each course's palette. The palette pointers are at `0x0248FC`. The GLB blends the two colors for an unlit surface and slightly lifts road markings to preserve their draw order. It triangulates quads and shares 16-bit positions and indices across faces with matching vertex colors.
+The two nibbles of the high header byte select colors from the first 16 Genesis CRAM entries of each course's palette. The palette pointers are at `0x0248FC`. The GLB blends the two colors for an unlit surface. The default export slightly lifts road markings to approximate their draw order and shares 16-bit positions and indices across faces with matching vertex colors.
+
+With `--bake-markings`, layer-5 markings are clipped to the layer-4 road triangles and take their height from the road surface. Where paint faces overlap within the same layer, the later ROM face offset wins. Baked GLBs store fractional positions as 32-bit floats and remain texture-free.
 
 Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. For **Race start**, the viewer uses the captured position and heading with a level pitch, a 48° vertical field of view, and a plain sky backdrop.
 

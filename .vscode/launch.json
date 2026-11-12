@@ -12,7 +12,8 @@
         "--rom",
         "${workspaceFolder}/assets/ROMS/Virtua Racing (Europe).md",
         "--output-dir",
-        "${workspaceFolder}/website/public/tracks"
+        "${workspaceFolder}/website/public/tracks",
+        "--bake-markings"
       ]
     },
     {

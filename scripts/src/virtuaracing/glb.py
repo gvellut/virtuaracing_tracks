@@ -14,25 +14,29 @@ from .collision import (
     TrackCollision,
 )
 from .models import MODEL_UNITS_PER_SVP_UNIT, Model
-from .rom import ROM_UNITS_PER_GLTF_UNIT, Face, Position, Track, to_gltf_axes
+from .rom import ROM_UNITS_PER_GLTF_UNIT, Face, MeshPosition, Track, to_gltf_axes
 
 VERTEX_RECORD = Struct("<hhh2xBBBB")
+FLOAT_VERTEX_RECORD = Struct("<fffBBBB")
+FLOAT_POSITION = Struct("<fff")
 ARRAY_BUFFER = 34962
 ELEMENT_ARRAY_BUFFER = 34963
 SHORT = 5122
 UNSIGNED_SHORT = 5123
+UNSIGNED_INT = 5125
+FLOAT = 5126
 UNSIGNED_BYTE = 5121
 QUANTIZATION = "KHR_mesh_quantization"
 UNLIT = "KHR_materials_unlit"
 
 
-def normal(a: Position, b: Position, c: Position) -> Position:
+def normal(a: MeshPosition, b: MeshPosition, c: MeshPosition) -> MeshPosition:
     ux, uy, uz = (end - start for start, end in zip(a, b))
     vx, vy, vz = (end - start for start, end in zip(a, c))
     return uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
 
 
-def triangulate(vertices: list[Position]) -> list[tuple[int, int, int]]:
+def triangulate(vertices: list[MeshPosition]) -> list[tuple[int, int, int]]:
     if len(vertices) == 3:
         return [(0, 1, 2)] if any(normal(*vertices)) else []
 
@@ -66,7 +70,11 @@ def append_buffer_view(
 
 
 def make_glb(
-    track: Track, faces: list[Face], collision: TrackCollision | None = None
+    track: Track,
+    faces: list[Face],
+    collision: TrackCollision | None = None,
+    *,
+    float_positions: bool = False,
 ) -> bytes:
     scale = 1 / ROM_UNITS_PER_GLTF_UNIT
     half_pitch = track.camera_pitch / 2
@@ -75,6 +83,7 @@ def make_glb(
         faces,
         scale,
         collision=collision,
+        float_positions=float_positions,
         camera_node={
             "name": "Race start",
             "camera": 0,
@@ -104,18 +113,26 @@ def build_glb(
     collision: TrackCollision | None = None,
     camera_node: dict | None = None,
     source_offsets: list[int] | None = None,
+    float_positions: bool = False,
 ) -> bytes:
     vertices = {}
     indices = {False: [], True: []}
     binary = bytearray()
+    vertex_record = FLOAT_VERTEX_RECORD if float_positions else VERTEX_RECORD
     for face in faces:
-        for triangle in triangulate(face.vertices):
+        positions = face.vertices
+        if float_positions:
+            # Use the stored precision for deduplication, degeneracy and bounds.
+            positions = [
+                FLOAT_POSITION.unpack(FLOAT_POSITION.pack(*p)) for p in positions
+            ]
+        for triangle in triangulate(positions):
             for corner in triangle:
-                position = face.vertices[corner]
+                position = positions[corner]
                 key = (position, face.color)
                 if key not in vertices:
                     vertices[key] = len(vertices)
-                    binary.extend(VERTEX_RECORD.pack(*position, *face.color, 255))
+                    binary.extend(vertex_record.pack(*position, *face.color, 255))
                 indices[face.double_sided].append(vertices[key])
 
     axes = list(zip(*(position for position, _ in vertices)))
@@ -124,14 +141,14 @@ def build_glb(
         {
             "buffer": 0,
             "byteLength": len(binary),
-            "byteStride": VERTEX_RECORD.size,
+            "byteStride": vertex_record.size,
             "target": ARRAY_BUFFER,
         },
     ]
     accessors = [
         {
             "bufferView": 0,
-            "componentType": SHORT,
+            "componentType": FLOAT if float_positions else SHORT,
             "type": "VEC3",
             "count": count,
             "min": [min(axis) for axis in axes],
@@ -139,7 +156,7 @@ def build_glb(
         },
         {
             "bufferView": 0,
-            "byteOffset": 8,
+            "byteOffset": vertex_record.size - 4,
             "componentType": UNSIGNED_BYTE,
             "normalized": True,
             "type": "VEC4",
@@ -148,16 +165,20 @@ def build_glb(
     ]
     materials = []
     primitives = []
+    # glTF reserves the largest value of an index type for primitive restart.
+    index_code, index_type = (
+        ("H", UNSIGNED_SHORT) if count <= 65535 else ("I", UNSIGNED_INT)
+    )
     for double_sided, group in indices.items():
         if not group:
             continue
-        packed_indices = pack(f"<{len(group)}H", *group)
+        packed_indices = pack(f"<{len(group)}{index_code}", *group)
         index_view = append_buffer_view(binary, buffer_views, packed_indices)
         buffer_views[index_view]["target"] = ELEMENT_ARRAY_BUFFER
         accessors.append(
             {
                 "bufferView": index_view,
-                "componentType": UNSIGNED_SHORT,
+                "componentType": index_type,
                 "type": "SCALAR",
                 "count": len(group),
             }
@@ -176,7 +197,8 @@ def build_glb(
     if source_offsets is not None:
         asset["extras"] = {"romOffsets": source_offsets}
     scene = {"name": name, "nodes": [0]}
-    extensions_used = [QUANTIZATION, UNLIT]
+    extensions_required = [UNLIT] if float_positions else [QUANTIZATION, UNLIT]
+    extensions_used = list(extensions_required)
     if collision is not None:
         surface = collision.surface
         height = collision.height
@@ -223,7 +245,7 @@ def build_glb(
     gltf = {
         "asset": asset,
         "extensionsUsed": extensions_used,
-        "extensionsRequired": [QUANTIZATION, UNLIT],
+        "extensionsRequired": extensions_required,
         "scene": 0,
         "scenes": [scene],
         "nodes": nodes,
