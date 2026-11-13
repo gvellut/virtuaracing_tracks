@@ -33,7 +33,9 @@ Add `--bake-markings` to build lane paint, tire marks, and coplanar lettering in
 
 ## GitHub releases and staging
 
-- **Build WWW prod release** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment and attaches a ZIP of `website/dist` to a GitHub Release with a generated `vr-tracks-www-prod-v…` tag. Serve the extracted ZIP contents at `/games/virtuaracing-tracks/`.
+- **Build and publish release** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment and publishes a GitHub Release tagged `virtuaracing-tracks-v<UTC date>-<UTC time>-<short SHA>` and titled `Virtua Racing Tracks <version>`.
+  - `virtuaracing-tracks-www-<version>.zip` contains `website/dist`. Serve the extracted contents at `/games/virtuaracing-tracks/`.
+  - `virtuaracing-tracks-glb-<version>.zip` contains the three circuit GLBs under `tracks/` and the standalone models under `models/`.
 - **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves the built viewer at `/` on the named Cloudflare Worker Preview `staging`. GitHub links to the preview on the environment deployment.
 
 In the repository's **Settings → Environments**, create `prod` and `staging` and configure these values in each. Upload the raw European `.md` image to the configured private bucket. Generate S3 credentials with **Object Read only** permission for that bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
@@ -48,7 +50,7 @@ In the repository's **Settings → Environments**, create `prod` and `staging` a
 
 For `staging`, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The Cloudflare API token needs **Workers Scripts: Edit** on the deployment account. Enable the account's `workers.dev` subdomain. The Worker name is set in `staging/wrangler.jsonc`. [Cloudflare Worker Preview setup](https://developers.cloudflare.com/workers/previews/get-started/)
 
-Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three GLBs with baked markings and collision data. The release archives `website/dist`. Staging builds with `SITE_BASE_PATH=/` and deploys `website/dist` directly.
+Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three circuit GLBs with baked markings and collision data. The release job enables `with-models` to extract standalone models from the same ROM. Staging builds with `SITE_BASE_PATH=/` and deploys `website/dist` directly.
 
 ## Export audio and standalone models
 

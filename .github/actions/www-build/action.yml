@@ -17,6 +17,12 @@ inputs:
   r2-secret-access-key:
     description: R2 S3 Secret Access Key
     required: true
+  with-audio:
+    description: Also extract music and sound effects
+    default: "false"
+  with-models:
+    description: Also extract standalone models
+    default: "false"
 
 runs:
   using: composite
@@ -50,15 +56,29 @@ runs:
           --endpoint-url="$R2_ENDPOINT_URL" --bucket="$R2_BUCKET" \
           --key="$R2_ROM_KEY" "$RUNNER_TEMP/virtuaracing-rom.md" >/dev/null
 
-    - name: Generate circuit GLBs
+    - name: Extract ROM assets
       shell: bash
       working-directory: scripts
+      env:
+        WITH_AUDIO: ${{ inputs.with-audio }}
+        WITH_MODELS: ${{ inputs.with-models }}
       run: |
         rom_path="$RUNNER_TEMP/virtuaracing-rom.md"
+        release_assets="$RUNNER_TEMP/virtuaracing-release"
         trap 'rm -f -- "$rom_path"' EXIT
         uv run --no-sync virtuaracing extract \
           --rom "$rom_path" --output-dir ../website/public/tracks \
           --bake-markings --embed-collision
+
+        if [[ "$WITH_AUDIO" == true ]]; then
+          uv run --no-sync virtuaracing extract-audio \
+            --rom "$rom_path" --output-dir "$release_assets/audio"
+        fi
+
+        if [[ "$WITH_MODELS" == true ]]; then
+          uv run --no-sync virtuaracing extract-models \
+            --rom "$rom_path" --output-dir "$release_assets/models"
+        fi
 
     - name: Set up Node.js
       uses: actions/setup-node@v6
