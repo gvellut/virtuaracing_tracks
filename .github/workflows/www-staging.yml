@@ -18,18 +18,16 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: staging
-      url: ${{ steps.preview.outputs.preview-url }}
+      url: ${{ steps.preview.outputs.preview-url }}/games/virtuaracing-tracks/
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Build WWW
         uses: ./.github/actions/www-build
-        env:
-          SITE_BASE_PATH: /
         with:
           r2-endpoint-url: ${{ vars.R2_ENDPOINT_URL }}
           r2-bucket: ${{ vars.R2_BUCKET }}
@@ -43,5 +41,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: preview --name staging --config ./staging/wrangler.jsonc
-          wranglerVersion: "4.136.3"
+          command: preview --name staging
+          wranglerVersion: "latest"

@@ -1,4 +1,4 @@
-name: Build and publish release
+name: Build and deploy WWW prod and publish GLBs
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -35,21 +35,27 @@ jobs:
           with-audio: "false"
           with-models: "true"
 
-      - name: Publish website and GLBs as a GitHub Release
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          wranglerVersion: "latest"
+
+      - name: Publish GLBs as a GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="v$(date -u +'%Y%m%d-%H%M%S')-${GITHUB_SHA::7}"
           release_assets="$RUNNER_TEMP/virtuaracing-release"
-          www_archive="$RUNNER_TEMP/virtuaracing-tracks-www-$version.zip"
           glb_archive="$RUNNER_TEMP/virtuaracing-tracks-glb-$version.zip"
 
-          (cd website/dist && zip -r "$www_archive" .)
           cp -R website/dist/tracks "$release_assets/"
           (cd "$release_assets" && zip -r "$glb_archive" tracks models)
 
           gh release create "virtuaracing-tracks-$version" \
-            "$www_archive" "$glb_archive" \
+            "$glb_archive" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Virtua Racing Tracks $version"

@@ -33,10 +33,9 @@ Add `--bake-markings` to build lane paint, tire marks, and coplanar lettering in
 
 ## GitHub releases and staging
 
-- **Build and publish release** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment and publishes a GitHub Release tagged `virtuaracing-tracks-v<UTC date>-<UTC time>-<short SHA>` and titled `Virtua Racing Tracks <version>`.
-  - `virtuaracing-tracks-www-<version>.zip` contains `website/dist`. Serve the extracted contents at `/games/virtuaracing-tracks/`.
-  - `virtuaracing-tracks-glb-<version>.zip` contains the three circuit GLBs under `tracks/` and the standalone models under `models/`.
-- **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves the built viewer at `/` on the named Cloudflare Worker Preview `staging`. GitHub links to the preview on the environment deployment.
+- **Build and deploy WWW prod and publish GLBs** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment, deploys the viewer directly to `https://www.vellut.com/games/virtuaracing-tracks/`, and publishes a GitHub Release tagged `virtuaracing-tracks-v<UTC date>-<UTC time>-<short SHA>` and titled `Virtua Racing Tracks <version>`.
+  - The only release attachment is `virtuaracing-tracks-glb-<version>.zip`, containing the three circuit GLBs under `tracks/` and the standalone models under `models/`. The website is not included in the release.
+- **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves the built viewer at `/games/virtuaracing-tracks/` on the named Cloudflare Worker Preview `staging`. GitHub links to the preview on the environment deployment.
 
 In the repository's **Settings → Environments**, create `prod` and `staging` and configure these values in each. Upload the raw European `.md` image to the configured private bucket. Generate S3 credentials with **Object Read only** permission for that bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
 
@@ -48,9 +47,9 @@ In the repository's **Settings → Environments**, create `prod` and `staging` a
 | `R2_ACCESS_KEY_ID` | Secret | The R2 S3 Access Key ID. |
 | `R2_SECRET_ACCESS_KEY` | Secret | The R2 S3 Secret Access Key. |
 
-For `staging`, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The Cloudflare API token needs **Workers Scripts: Edit** on the deployment account. Enable the account's `workers.dev` subdomain. The Worker name is set in `staging/wrangler.jsonc`. [Cloudflare Worker Preview setup](https://developers.cloudflare.com/workers/previews/get-started/)
+For both `prod` and `staging`, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The Cloudflare API token needs **Workers Scripts: Edit** on the deployment account and production route permissions for the `vellut.com` zone. Enable the account's `workers.dev` subdomain for named previews. The shared Worker name is set in the root `wrangler.jsonc`. The production `workers.dev` route and Version URLs are disabled. [Cloudflare Worker Preview setup](https://developers.cloudflare.com/workers/previews/get-started/)
 
-Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three circuit GLBs with baked markings and collision data. The release job enables `with-models` to extract standalone models from the same ROM. Staging builds with `SITE_BASE_PATH=/` and deploys `website/dist` directly.
+Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three circuit GLBs with baked markings and collision data. The release job enables `with-models` to extract standalone models from the same ROM. Production and staging use the same asset base `/games/virtuaracing-tracks/` and deploy `website/dist` directly through Wrangler `assets.base_path`. Production uses `deploy` with route `www.vellut.com/games/virtuaracing-tracks/*`; staging uses `preview --name staging`. Both workflows use Wrangler `latest`.
 
 ## Export audio and standalone models
 

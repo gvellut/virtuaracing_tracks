@@ -1,0 +1,19 @@
+{
+    "name": "virtuaracing-tracks",
+    "compatibility_date": "2026-11-12",
+    "workers_dev": false,
+    "preview_urls": false,
+    "previews": {},
+    "assets": {
+        "directory": "./website/dist",
+        "base_path": "/games/virtuaracing-tracks",
+        "html_handling": "force-trailing-slash",
+        "not_found_handling": "404-page"
+    },
+    "routes": [
+        {
+            "pattern": "www.vellut.com/games/virtuaracing-tracks/*",
+            "zone_name": "vellut.com"
+        }
+    ]
+}
