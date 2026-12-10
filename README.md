@@ -2,13 +2,20 @@
 
 Extract and explore the three Mega Drive Virtua Racing circuits in a static Three.js viewer.
 
+[Open the web viewer](https://www.vellut.com/games/virtuaracing-tracks/).
+
 ## Input ROM
 
 European Virtua Racing Genesis ROM:
 
 https://www.planetemu.net/en/rom/sega-mega-drive/virtua-racing-europe
 
-Use the raw, unmodified 2 MiB European `.md` image. The extractor checks its SHA-256 before reading the track data.
+Use the raw, unmodified 2 MiB European `.md` image with these checksums:
+
+- **CRC32:** `9624d4ef`
+- **SHA-256:** `4239e75eb42db439eb68e5a3ced67679598192898db08ca2402d0607621aa891`
+
+The extractor checks its SHA-256 before reading the track data.
 
 ## Run locally
 
