@@ -17,59 +17,48 @@ Use the raw, unmodified 2 MiB European `.md` image with these checksums:
 
 The extractor checks its SHA-256 before reading the track data.
 
-## Run locally
+## Extract tracks
 
-From the repository root, with uv and Python 3.14, Node.js 22.12+ and npm 11.10+:
+From the repository root, with uv and Python 3.14+:
 
 ```sh
 uv sync --project scripts --locked
 uv run --project scripts --locked virtuaracing extract \
   --rom "assets/ROMS/Virtua Racing (Europe).md" \
   --output-dir website/public/tracks
-npm --prefix website ci
-npm --prefix website run dev
 ```
-
-Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to orbit, right-drag to pan, and scroll to zoom. Starting a right-drag on the track makes that point follow the pointer. With the canvas focused, use Up and Down to move forward and backward, Left and Right to turn in place, Shift+Left and Shift+Right to strafe, and Page Up and Page Down to move up and down relative to the camera. Hold the navigation keys for continuous movement or turning. Hold Shift with Up, Down, Page Up, or Page Down to double movement speed. **Race start** and **Overhead** reset the view. The VS Code launch configurations run the extractor and the local viewer server.
 
 Add `--embed-collision` to the extract command to include the collision grids and enable **Blocked areas**. The toggle tints visible geometry red wherever its X/Z position lies in a blocked cell.
 
 Add `--bake-markings` to build lane paint, tire marks, and coplanar lettering into their underlying surfaces as vertex colors. Road markings follow the road across slopes and seams. The flag can be combined with `--embed-collision`.
 
-`npm --prefix website run build` checks the TypeScript 7 code and builds the static site in `website/dist`, including the generated GLBs. The default build uses `/games/virtuaracing-tracks/` as its asset base. Both uv and npm use a seven-day dependency cooldown.
+### Run viewer locally
 
-## GitHub releases and staging
+From the repository root, with Node.js 26+ and npm 11.10+:
 
-- **Build and deploy WWW prod and publish GLBs** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment, deploys the viewer directly to `https://www.vellut.com/games/virtuaracing-tracks/`, and publishes a GitHub Release tagged `virtuaracing-tracks-v<UTC date>-<UTC time>-<short SHA>` and titled `Virtua Racing Tracks <version>`.
-  - The only release attachment is `virtuaracing-tracks-glb-<version>.zip`, containing the three circuit GLBs under `tracks/` and the standalone models under `models/`. The website is not included in the release.
-- **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves the built viewer at `/games/virtuaracing-tracks/` on the named Cloudflare Worker Preview `staging`. GitHub links to the preview on the environment deployment.
+```sh
+npm --prefix website ci
+npm --prefix website run dev
+``` 
 
-In the repository's **Settings → Environments**, create `prod` and `staging` and configure these values in each. Upload the raw European `.md` image to the configured private bucket. Generate S3 credentials with **Object Read only** permission for that bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
+Open [the local viewer](http://127.0.0.1:5173/) in Chrome or Firefox. Drag to orbit, right-drag to pan, and scroll to zoom. Starting a right-drag on the track makes that point follow the pointer. With the canvas focused, use Up and Down to move forward and backward, Left and Right to turn in place, Shift+Left and Shift+Right to strafe, and Page Up and Page Down to move up and down relative to the camera. Hold the navigation keys for continuous movement or turning. Hold Shift with Up, Down, Page Up, or Page Down to double movement speed. **Race start** and **Overhead** reset the view.
 
-| Name | GitHub setting | Value |
-| --- | --- | --- |
-| `R2_ENDPOINT_URL` | Variable | The bucket's S3 API endpoint, for example `https://<account-id>.r2.cloudflarestorage.com`. |
-| `R2_BUCKET` | Variable | The private R2 bucket name. |
-| `R2_ROM_KEY` | Variable | The full object key, for example `roms/Virtua Racing (Europe).md`. |
-| `R2_ACCESS_KEY_ID` | Secret | The R2 S3 Access Key ID. |
-| `R2_SECRET_ACCESS_KEY` | Secret | The R2 S3 Secret Access Key. |
-
-For both `prod` and `staging`, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The Cloudflare API token needs **Workers Scripts: Edit** on the deployment account and production route permissions for the `vellut.com` zone. Enable the account's `workers.dev` subdomain for named previews. The shared Worker name is set in the root `wrangler.jsonc`. The production `workers.dev` route and Version URLs are disabled. [Cloudflare Worker Preview setup](https://developers.cloudflare.com/workers/previews/get-started/)
-
-Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three circuit GLBs with baked markings and collision data. The release job enables `with-models` to extract standalone models from the same ROM. Production and staging use the same asset base `/games/virtuaracing-tracks/` and deploy `website/dist` directly through Wrangler `assets.base_path`. Production uses `deploy` with route `www.vellut.com/games/virtuaracing-tracks/*`; staging uses `preview --name staging`. Both workflows use Wrangler `latest`.
-
-## Export audio and standalone models
+## Extract audio and standalone models
 
 The uv project also provides `virtuaracing extract-audio` and `virtuaracing extract-models`. Both take `--rom` and `--output-dir`.
+
+```sh
+uv run --project scripts --locked virtuaracing extract-audio \
+  --rom "assets/ROMS/Virtua Racing (Europe).md" \
+  --output-dir audio
+``` 
 
 - **Audio.** The exporter writes 30 unique music cues to `music/` and 51 sound effects to `effects/` under the output directory. Recognized cues use names such as `time_extend.wav` and `menu_move.wav`. Unidentified cues and samples use numbered names. See [Audio extraction and rendering](#audio-extraction-and-rendering).
 - **Models.** The exporter reads 145 counted polygon records between `0x108000` and `0x130242` and adds an assembled `player_car.glb` using the game's wheel offsets. It exports individual car parts and pit crew poses. GLBs record the source offsets in `asset.extras.romOffsets` and use the Beginner palette as the default for standalone models.
 
-## Audio extraction and rendering
-
-`extract-audio` reads the European ROM as data. A Python sequencer interprets the music and effect streams, and a standalone YM2612 synthesizer renders the resulting register writes. The `ymfm-py` package bundles the compiled YM2612 synthesizer from the C++ `ymfm` library. `uv sync` installs `ymfm-py` as a project dependency, so no separate synthesizer installation is needed. The extractor runs without a PicoDrive or Libretro core. [ymfm-py](https://pypi.org/project/ymfm-py/#bundled-dependencies)
-
 ### Music and synthesized effects
+
+A Python sequencer interprets the music and effect streams, and a standalone YM2612 synthesizer renders the resulting register writes. The `ymfm-py` package bundles the compiled YM2612 synthesizer from the C++ `ymfm` library. `uv sync` installs [ymfm-py](https://pypi.org/project/ymfm-py/#bundled-dependencies) as a project dependency, so no separate synthesizer installation is needed. The extractor runs without a PicoDrive or Libretro core.
 
 | Data | ROM offset |
 | --- | --- |
@@ -93,6 +82,8 @@ The renderer applies the sequencer's writes to the YM2612 and feeds decoded drum
 
 ## ROM layout
 
+Format references include [From bytes to 3d](https://freds72.itch.io/virtua-racing/devlog/100269/from-bytes-to-3d) and [Sega Virtua Processor research](https://forums.sonicretro.org/threads/sega-virtua-processor-virtua-racing-research.38296/).
+
 | Circuit | Segment pointers | First segment | Palette | Segments | Faces |
 | --- | --- | --- | --- | ---: | ---: |
 | Beginner | `0x00138000` | `0x00138200` | `0x001D3020` | 128 | 3,264 |
@@ -107,7 +98,6 @@ The low three bits of the face flags select an SVP depth calculation. With `--ba
 
 Each GLB also contains the single-player countdown camera. Its position was measured in PicoDrive at SVP DRAM `0x30FE80` and its heading and pitch came from the matrix at `0x30EC0E`. Beginner starts in the pit lane. For **Race start**, the viewer uses the captured position and heading with a level pitch, a 48° vertical field of view, and a plain sky backdrop.
 
-Format references include [From bytes to 3d](https://freds72.itch.io/virtua-racing/devlog/100269/from-bytes-to-3d) and [Sega Virtua Processor research](https://forums.sonicretro.org/threads/sega-virtua-processor-virtua-racing-research.38296/).
 
 ## Track collision and ground
 
@@ -129,3 +119,23 @@ The 68000 routines for surface lookup, height lookup, and boundary response star
 With `--embed-collision`, the optional scene extension `VIRTUARACING_track_collision` points to four GLB buffer views containing the original big-endian data. The two tile indexes store unsigned 16-bit tile IDs in row order, with X increasing across each row and glTF Z increasing between rows. Surface tiles pack 16 × 16 cells, with the leftmost cell in the top two bits of each byte.
 
 Height tiles store 4 × 4 planes, each as four signed 16-bit words `(a, b, c, base)`. The player height routine at `0x027F86` computes `base - trunc(16 * (a * dx + c * dz) / b)`, with local coordinates `dx` and `dz` in the 0–63 range. The routine at `0x028004` multiplies by 16 after division. A zero `b` marks an empty plane. The extension records the origin, grid dimensions, cell sizes, and height scale in glTF units.
+
+## GitHub release
+
+- **Build and deploy WWW prod and publish GLBs** runs manually from the Actions tab or on `prod*` tags. It uses the `prod` environment, deploys the viewer directly to `https://www.vellut.com/games/virtuaracing-tracks/`, and publishes a GitHub Release tagged `virtuaracing-tracks-v<UTC date>-<UTC time>-<short SHA>` and titled `Virtua Racing Tracks <version>`.
+  - The only release attachment is `virtuaracing-tracks-glb-<version>.zip`, containing the three circuit GLBs under `tracks/` and the standalone models under `models/`.
+- **Build and deploy WWW staging preview** runs manually or on `staging*` tags. It uses the `staging` environment and serves the built viewer at `/games/virtuaracing-tracks/` on the named Cloudflare Worker Preview `staging`. GitHub links to the preview on the environment deployment.
+
+In the repository's **Settings → Environments**, create `prod` and `staging` and configure these values in each. Upload the raw European `.md` image to the configured private bucket. Generate S3 credentials with **Object Read only** permission for that bucket. [Cloudflare R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
+
+| Name | GitHub setting | Value |
+| --- | --- | --- |
+| `R2_ENDPOINT_URL` | Variable | The bucket's S3 API endpoint, for example `https://<account-id>.r2.cloudflarestorage.com`. |
+| `R2_BUCKET` | Variable | The private R2 bucket name. |
+| `R2_ROM_KEY` | Variable | The full object key, for example `roms/Virtua Racing (Europe).md`. |
+| `R2_ACCESS_KEY_ID` | Secret | The R2 S3 Access Key ID. |
+| `R2_SECRET_ACCESS_KEY` | Secret | The R2 S3 Secret Access Key. |
+
+For both `prod` and `staging`, also set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. The Cloudflare API token needs **Workers Scripts: Edit** on the deployment account and production route permissions for the `vellut.com` zone. Enable the account's `workers.dev` subdomain for named previews. The shared Worker name is set in the root `wrangler.jsonc`. The production `workers.dev` route and Version URLs are disabled. [Cloudflare Worker Preview setup](https://developers.cloudflare.com/workers/previews/get-started/)
+
+Both jobs use the same build action. It downloads the ROM to the runner's temporary directory, validates its SHA-256 through the extractor, and generates all three circuit GLBs with baked markings and collision data. The release job enables `with-models` to extract standalone models from the same ROM. Production and staging use the same asset base `/games/virtuaracing-tracks/` and deploy `website/dist` directly through Wrangler `assets.base_path`. Production uses `deploy` with route `www.vellut.com/games/virtuaracing-tracks/*`; staging uses `preview --name staging`.
